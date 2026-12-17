@@ -80,14 +80,40 @@ golden value to make item 2 pass is not allowed; a mismatch is reported.
 - [x] P0 — switch to `name()`
 - [x] P1 — SKILL.md table
 
-## Surprises & Discoveries
+## Follow-up after review (decided)
 
-- Ruling: any `name()` refusal in the folder branch maps to `corpus-name-unusable`; in the package branch to
-  `build-refused` with `because: "name() refused: <code>"`. — the golden outputs are unchanged — cost if
+The review of 5fe3614..310a8ed found that a path character the locator refuses (`#`, and space and `;`
+since before) now reports `corpus-name-unusable`, and that no test covers a refusal of the new code.
+
+- `folderParts` (`identify.ts:211-226`) checks the resolved name alone against `dispatch.folder.pattern`
+  (read from the spec) before calling `name()`. Only that test failing is `corpus-name-unusable`; a `name()`
+  refusal after it passes is `build-refused`.
+- On `out-of-format` (both branches), call `build(parts)` once to recover `part` and the message, so
+  `build-refused` carries `part: "locator"` and the reserved-character reason as it did at 0f350d3.
+- Two golden refusal fixtures asserting `refusal`, `part` and `because`: a git repository holding
+  `docs/a#b.md` (folder branch) and an npm package with `files: ["lib"]` shipping `lib/a#b.js` (package
+  branch). Expected values are recorded from 0f350d3's script (`git show 0f350d3:<path>` into the scratchpad
+  and `IDENTIFY_SCRIPT=<copy>`), so the fix restores the old output.
+- SKILL.md Step 3: the `corpus-name-unusable` row names only the name not fitting the pattern; `build-refused`
+  names a path segment the locator refuses, with the remedy to rename the file or pass `--fragment`.
+
+
+
+- Ruling (superseded by the follow-up below): any `name()` refusal in the folder branch mapped to
+  `corpus-name-unusable`; in the package branch to `build-refused` with `because: "name() refused: <code>"`. — the golden outputs are unchanged — cost if
   wrong: the evidence omits the refusal code.
 - Ruling: the `--corpus` branch keeps `corpus.locator` as is; it assembles nothing.
 - Observation: the old `folderCorpus` tested `parse()`, `name()` tests `build()`; 41 golden tests show no
   difference, and no probe covered a locator where the two verdicts differ.
+
+- Ruling (follow-up): only the name failing `dispatch.folder.pattern` is `corpus-name-unusable`; an
+  `out-of-format` after it is `build-refused` with `part` recovered by one `build()` call on the parts rebuilt
+  from the same inputs (a small restatement of the locator composition in the script, since `name()` returns
+  no parts on refusal); any other `name()` code is `build-refused` with `because`. — restores 0f350d3's `#`
+  output, proven by running the old script from a scratch mirror.
+- Observation: a space or `;` in a folder path moves from `corpus-name-unusable` (0f350d3) to `build-refused`
+  with `part: "locator"`, which is the accurate cause; an empty path is `build-refused` with
+  `name() refused: flag-without-datum`.
 
 ## Closure
 

@@ -959,3 +959,57 @@ test("golden: an explicit --locator is taken as given and carries no nameFrom", 
     assert.equal(result.json.nameSource, "given")
   })
 })
+
+// ---------------------------------------------------------------- refusals of the naming step
+//
+// Expected values were recorded from the script as it stood at 0f350d3, before it called `name()`
+// (`git show 0f350d3:.agents/skills/identify/scripts/identify.ts`, run through a scratch mirror of the
+// repository layout), so a path character the locator refuses stays a `build-refused` at the `locator` part
+// and is never reported as the corpus name being unusable.
+
+const RESERVED_LOCATOR =
+  "cannot build: a locator is handed to its validator verbatim and cannot carry a reserved character — refused at the locator"
+
+function refusal(title: string, build: (home: string, dir: string) => string[], expected: { refusal: string; part?: string; because?: string }): void {
+  test(`refusal: ${title}`, () => {
+    withTmp((dir) => {
+      const home = join(dir, "home")
+      mkdirSync(home, { recursive: true })
+      const result = run(build(home, dir), baseEnv(home))
+      assert.equal(result.exitCode, 2, result.stdout)
+      assert.equal(result.json.refusal, expected.refusal)
+      assert.equal(result.json.evidence.part, expected.part)
+      assert.equal(result.json.because, expected.because)
+    })
+  })
+}
+
+refusal(
+  "a path character the locator refuses, in a git repository, is build-refused at the locator",
+  (home) => {
+    const repo = repoWith(home, "repo", undefined, { "docs/a#b.md": "x\n" })
+    return ["mint", "--path", join(repo, "docs", "a#b.md"), "--fragment", "x", "--offline"]
+  },
+  { refusal: "build-refused", part: "locator", because: RESERVED_LOCATOR },
+)
+
+refusal(
+  "a path character the locator refuses, in a file npm ships, is build-refused at the locator",
+  (home) => {
+    const pkg = join(home, "pk")
+    mkdirSync(join(pkg, "lib"), { recursive: true })
+    writeFileSync(join(pkg, "package.json"), JSON.stringify({ name: "goldpkg", version: "1.2.3", files: ["lib"] }))
+    writeFileSync(join(pkg, "lib", "a#b.js"), "x\n")
+    return ["mint", "--path", join(pkg, "lib", "a#b.js"), "--fragment", "x"]
+  },
+  { refusal: "build-refused", part: "locator", because: RESERVED_LOCATOR },
+)
+
+refusal(
+  "a resolved name outside the declared pattern is corpus-name-unusable, and carries no part",
+  (home) => {
+    const repo = repoWith(home, "_repo", undefined)
+    return ["mint", "--path", join(repo, "a.md"), "--fragment", "x", "--offline"]
+  },
+  { refusal: "corpus-name-unusable", part: undefined, because: "the resolved name does not fit a declared corpus name" },
+)

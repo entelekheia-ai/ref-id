@@ -210,19 +210,41 @@ function publishedAs(corpus: Corpus, target: string): { version: string; path: s
  */
 function folderParts(target: string, root: string, name: string, origin?: string): { parts: BuildParts } | Refusal {
   const path = relative(root, target)
+  // Only the resolved name failing the declared pattern is the name being unusable. Whatever `name()` refuses
+  // after that is about the rest of the locator (a path segment the locator refuses, no path to name).
+  if (!new RegExp(spec.dispatch.folder.pattern).test(name)) {
+    return refuse("corpus-name-unusable", "the resolved name does not fit a declared corpus name", {
+      root: rel(root),
+      triedName: name,
+      pattern: spec.dispatch.folder.pattern,
+      answer: `pass --root <directory whose name the corpus carries>, or --type folder --locator <corpus>/${path}`,
+    })
+  }
   const named: NameResult = refId.name({
     use: origin ? { type: "folder", subpath: true, origin: true } : { type: "folder", subpath: true },
     folder: origin ? { name, origin } : { name },
     subpath: path,
   })
-  return "parts" in named
-    ? { parts: named.parts }
-    : refuse("corpus-name-unusable", "the resolved name does not fit a declared corpus name", {
-        root: rel(root),
-        triedName: name,
-        pattern: spec.dispatch.folder.pattern,
-        answer: `pass --root <directory whose name the corpus carries>, or --type folder --locator <corpus>/${path}`,
-      })
+  if ("parts" in named) return { parts: named.parts }
+  return refusedByName(named.refusal, { type: spec.naming.blocks.folder.type, locator: `${name}/${path}` }, path, origin)
+}
+
+/**
+ * What a `name()` refusal is reported as. `out-of-format` means the composed parts did not build, so `build()` is
+ * asked once about the same parts to recover the `part` it refused and its message — the reserved-character reason
+ * the locator gave before this script called `name()`. Any other refusal carries its code. `path` and `origin` are
+ * what `name()` was given, so the parts rebuilt here are the ones it tried.
+ */
+function refusedByName(code: string, parts: BuildParts, path: string, origin?: string): Refusal {
+  if (code === "out-of-format") {
+    try {
+      refId.build(origin ? { ...parts, qualifiers: [["origin", origin]] } : parts)
+    } catch (error) {
+      const failure = error as { part?: string; message?: string }
+      return refuse("build-refused", failure.message ?? String(error), { part: failure.part ?? null, type: parts.type, locator: parts.locator })
+    }
+  }
+  return refuse("build-refused", `name() refused: ${code}`, { type: parts.type, locator: parts.locator, path })
 }
 
 // ---------------------------------------------------------------- location hints (ADR-0006, Plan-006 Track 4)
@@ -566,7 +588,16 @@ function mint(args: Map<string, string[]>): never {
           subpath: shipped.path,
         })
         if (!("parts" in named)) {
-          emit(refuse("build-refused", `name() refused: ${named.refusal}`, { type: "pkg", corpus: corpus.locator, path: shipped.path }))
+          emit(
+            refusedByName(
+              named.refusal,
+              {
+                type: spec.naming.blocks.package.type,
+                locator: `${corpus.locator}@${shipped.version}/${shipped.path}`,
+              },
+              shipped.path,
+            ),
+          )
         }
         type = named.parts.type
         locator = named.parts.locator
