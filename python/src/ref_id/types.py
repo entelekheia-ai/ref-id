@@ -16,11 +16,21 @@ from .errors import BuildError
 
 __all__ = [
     "BuildParts",
+    "Description",
     "EnvelopeResult",
+    "FolderDescription",
+    "FolderFacts",
     "Fragment",
+    "NameInput",
+    "NameResult",
+    "NameUse",
+    "Named",
     "NestedValue",
+    "PackageDescription",
+    "PackageFacts",
     "ParseResult",
     "QualifierRelation",
+    "Refusal",
     "RelateResult",
     "Relation",
     "VerdictContent",
@@ -262,3 +272,137 @@ class VerdictResult:
             "content": self.content,
             "decidedBy": self.decided_by.to_json(),
         }
+
+
+# `name()` and `describe()` — Plan-009. The block names are `naming.blocks`' keys; typed as `str` because the
+# specification, not this module, says what they are.
+
+
+@dataclass(frozen=True, slots=True)
+class PackageFacts:
+    """The `package` block of a `NameInput`: what the caller learned about the package it sits in."""
+
+    ecosystem: str
+    name: str
+    published: bool
+    version: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class FolderFacts:
+    """The `folder` block of a `NameInput`."""
+
+    name: str
+    origin: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class NameUse:
+    """The caller's choice: the block to name through and each piece to turn on. A flag absent is off."""
+
+    type: str
+    version: bool = False
+    subpath: bool = False
+    origin: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class NameInput:
+    """What `name()` takes."""
+
+    use: NameUse
+    package: PackageFacts | None = None
+    folder: FolderFacts | None = None
+    subpath: str | None = None
+
+    @classmethod
+    def from_json(cls, obj: Mapping[str, Any], /) -> NameInput:
+        """Reads the `NameInput` JSON shape the vectors and the line protocol carry."""
+        use = obj["use"]
+        package = obj.get("package")
+        folder = obj.get("folder")
+        return cls(
+            use=NameUse(
+                type=use["type"],
+                version=use.get("version", False),
+                subpath=use.get("subpath", False),
+                origin=use.get("origin", False),
+            ),
+            package=None
+            if package is None
+            else PackageFacts(
+                ecosystem=package["ecosystem"],
+                name=package["name"],
+                published=package["published"],
+                version=package.get("version"),
+            ),
+            folder=None if folder is None else FolderFacts(name=folder["name"], origin=folder.get("origin")),
+            subpath=obj.get("subpath"),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class Named:
+    """What `name()` returns when it accepts: the parts for `build()` and every observation that applies."""
+
+    parts: BuildParts
+    observations: tuple[str, ...] = ()
+
+    def to_json(self) -> dict[str, Any]:
+        parts: dict[str, Any] = {"type": self.parts.type, "locator": self.parts.locator}
+        if self.parts.qualifiers:
+            parts["qualifiers"] = _pairs_json(self.parts.qualifiers)  # type: ignore[arg-type]
+        return {"parts": parts, "observations": list(self.observations)}
+
+
+@dataclass(frozen=True, slots=True)
+class Refusal:
+    """What `name()` returns when it refuses: one code of `naming.refusals`. A value, never an exception."""
+
+    refusal: str
+
+    def to_json(self) -> dict[str, Any]:
+        return {"refusal": self.refusal}
+
+
+NameResult = Named | Refusal
+
+
+@dataclass(frozen=True, slots=True)
+class PackageDescription:
+    ecosystem: str
+    name: str
+    version: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class FolderDescription:
+    name: str
+    origin: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Description:
+    """What `describe()` returns: the block an identifier was named through, as verbatim substrings. An
+    absent piece is `None`, never an empty string."""
+
+    type: str
+    package: PackageDescription | None = None
+    folder: FolderDescription | None = None
+    subpath: str | None = None
+
+    def to_json(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"type": self.type}
+        if self.package is not None:
+            package: dict[str, Any] = {"ecosystem": self.package.ecosystem, "name": self.package.name}
+            if self.package.version is not None:
+                package["version"] = self.package.version
+            out["package"] = package
+        if self.folder is not None:
+            folder: dict[str, Any] = {"name": self.folder.name}
+            if self.folder.origin is not None:
+                folder["origin"] = self.folder.origin
+            out["folder"] = folder
+        if self.subpath is not None:
+            out["subpath"] = self.subpath
+        return out

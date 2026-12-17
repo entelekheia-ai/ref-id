@@ -67,6 +67,9 @@ const REF_TYPE = {
   RelateResult: "RelateResult", // no Swift type declared today — see report; the reference still names it verbatim.
   VerdictResult: "VerdictResult",
   Spec: "Spec",
+  NameInput: "NameInput",
+  NameResult: "NameResult",
+  Description: "Description",
 }
 
 /** Maps one openRPC schema to a Swift type. Returns `{ type }` or `{ isIdentifierOrParsed: true }`. */

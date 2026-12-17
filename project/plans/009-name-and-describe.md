@@ -16,7 +16,7 @@ vibe-ops-template: plan@3
 
 | Field | Value |
 |---|---|
-| Status | Backlog |
+| Status | In Progress |
 | Created | 2026-12-17 |
 | Author | Danilo Borges |
 | Related | Plan-006 and ADR-0006 (location is a hint, never identity — a vocabulary neighbour of `name()`), Plan-008 (template for a change carried into every port) |
@@ -213,7 +213,7 @@ Every port track is carried out by the repository's `ref-id-port-implementer` ag
 run, briefed with the track's task dossier; every track is reviewed by `ref-id-reviewer` before merge.
 The caller reruns each gate and compares counts with the report.
 
-- [ ] **Track 1 — The specification.** Add the two `openRPC` methods, the refusal and observation code
+- [x] **Track 1 — The specification.** Task: [001](../tasks/001-the-specification-for-name-and-describe.md). Add the two `openRPC` methods, the refusal and observation code
   tables, the input and result schemas, and the two vector groups (the `describe` group carrying the
   round-trip cases) to `spec/ref-id.json`; settle the open branches of the decision tree and `describe`
   on non-`pkg`/non-folder input with vectors; reseal with `node scripts/seal-spec.mjs`; copy the spec into
@@ -221,15 +221,15 @@ The caller reruns each gate and compares counts with the report.
   because the code names and the check order are judgements this plan owns. Acceptance: the seal,
   `openrpc-valid`, `surface-generated` and spec-bytes gates pass; the port suites are expected red, as
   described in Landing order.
-- [ ] **Track 2 — TypeScript reference.** `name()` and `describe` in `packages/ref-id/src/`, shared by the
+- [ ] **Track 2 — TypeScript reference.** Task: [002](../tasks/002-typescript-reference-name-and-describe.md). `name()` and `describe` in `packages/ref-id/src/`, shared by the
   Node and browser builds, plus the `parse-lines.ts` modes. `ref-id-port-implementer`. Acceptance:
   `npm test`, `npm run test:surface`, `npm run build` (browser graph walk) green.
-- [ ] **Track 3 — Rust port.** `crates/ref-id/`, `Result` for the refusal, typed bindings in
+- [ ] **Track 3 — Rust port.** Task: [003](../tasks/003-rust-port-name-and-describe.md). `crates/ref-id/`, `Result` for the refusal, typed bindings in
   `crates/ref-id/tests/surface.rs`, `examples/parse_lines.rs` modes. `ref-id-port-implementer`.
   Acceptance: `cargo test --workspace` green.
-- [ ] **Track 4 — Python port.** `python/src/ref_id/`, `tools/parse_lines.py` modes.
+- [x] **Track 4 — Python port.** Task: [004](../tasks/004-python-port-name-and-describe.md). `python/src/ref_id/`, `tools/parse_lines.py` modes.
   `ref-id-port-implementer`. Acceptance: `uv run pytest`, `mypy --strict`, `ruff` green.
-- [ ] **Track 5 — Swift port.** `Sources/RefId/`, the conformance runner and its `--parse` modes.
+- [ ] **Track 5 — Swift port.** Task: [005](../tasks/005-swift-port-name-and-describe.md). `Sources/RefId/`, the conformance runner and its `--parse` modes.
   `ref-id-port-implementer`. Acceptance: `swift run ref-id-conformance` green.
 - [ ] **Track 6 — Agreement.** New `name()` and `describe` modes in `differential.mjs`, fed by a generated
   facts corpus beyond the vectors; the known purl-validity exemption, today keyed on inputs starting

@@ -19,7 +19,7 @@ import RefId
 
 /// Every method name `openRPC.methods` declares (`x-casing.swift` is camelCase — canonical
 /// names as-is, so this is the spec's own method names, unchanged).
-let declaredMethods: [String] = ["parse", "serialise", "build", "canonicalIdentifier", "sameIdentifier", "samePackage", "covers", "relate", "verdict", "digest", "validateEnvelope", "canonicalise", "loadSpec", "loadSpecFrom"]
+let declaredMethods: [String] = ["parse", "serialise", "build", "canonicalIdentifier", "sameIdentifier", "samePackage", "covers", "relate", "verdict", "digest", "validateEnvelope", "canonicalise", "loadSpec", "loadSpecFrom", "name", "describe"]
 
 /// Binds every declared method to a typed reference. A line here that fails to compile says its
 /// own method is missing, or its label/type has moved, at that line's own comment.
@@ -64,6 +64,10 @@ func checkSurfaceReferences() {
     let _: () throws -> Spec = loadSpec
     // loadSpecFrom
     let _: (URL) throws -> Spec = loadSpecFrom(_:)
+    // name
+    let _: (NameInput) -> NameResult = name(_:)
+    // describe
+    let _: (String) -> Description? = describe(_:)
 }
 
 /// Binds every deprecated alias `openRPC` declares to the signature of the method it stands for. It is

@@ -1,0 +1,149 @@
+# SPDX-License-Identifier: Apache-2.0
+"""`name()` composes the type and locator (and an origin) of an identifier from facts the caller gathered
+and a choice the caller states; `describe()` reads them back. Both are pure. Every rule is read from
+`spec.naming` and `spec.dispatch`: the blocks, their types, their flags, the refusal and observation
+codes and the order they run in.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from .build import build
+from .errors import BuildError
+from .parse import parse
+from .spec import Spec, load_spec
+from .types import (
+    BuildParts,
+    Description,
+    FolderDescription,
+    Named,
+    NameInput,
+    NameResult,
+    PackageDescription,
+    Refusal,
+)
+
+__all__ = ["describe", "name"]
+
+
+def _blocks(spec: Spec) -> dict[str, Any]:
+    return spec.get_object("naming", "blocks") or {}
+
+
+def _present(value: str | None) -> str | None:
+    """An empty string is an absent datum."""
+    return value if value else None
+
+
+def _datum(input_: NameInput, block: str, flag: str, listed: list[str]) -> str | None:
+    if flag not in listed:
+        return None
+    if flag == "subpath":
+        return _present(input_.subpath)
+    facts = getattr(input_, block, None)
+    return _present(getattr(facts, flag, None))
+
+
+def _codes(spec: Spec, key: str) -> list[str]:
+    entries = spec.value("naming", key)
+    return [e["code"] for e in entries if isinstance(e, dict) and isinstance(e.get("code"), str)] if isinstance(entries, list) else []
+
+
+def name(input_: NameInput, /) -> NameResult:
+    """Composes the parts of an identifier from the caller's facts and choice. A refusal is returned."""
+    spec = load_spec()
+    blocks = _blocks(spec)
+    refusals = _codes(spec, "refusals")
+    observations = _codes(spec, "observations")
+    use = input_.use
+    chosen = use.type
+    entry = blocks.get(chosen)
+    facts = getattr(input_, chosen, None) if isinstance(entry, dict) else None
+    if not isinstance(entry, dict) or facts is None:
+        return Refusal(refusals[0])
+    listed = [f for f in entry.get("flags", []) if isinstance(f, str)]
+
+    flags = list((spec.get_object("naming", "flags") or {}).keys())
+    data = {flag: _datum(input_, chosen, flag, listed) for flag in flags}
+    for flag in flags:
+        if getattr(use, flag, False) and data[flag] is None:
+            return Refusal(refusals[1])
+    if "version" in listed and "subpath" in listed and use.subpath and not use.version:
+        return Refusal(refusals[2])
+
+    if chosen == "package":
+        locator = f"{facts.ecosystem}/{facts.name}"
+    else:
+        locator = facts.name
+    if use.version and data.get("version") is not None:
+        locator += f"@{data['version']}"
+    if use.subpath and data.get("subpath") is not None:
+        locator += f"/{data['subpath']}"
+    qualifiers: tuple[tuple[str, str], ...] = ()
+    origin = data.get("origin")
+    if use.origin and origin is not None:
+        qualifiers = (("origin", origin),)
+    parts = BuildParts(type=entry["type"], locator=locator, qualifiers=qualifiers)
+    try:
+        build(parts)
+    except BuildError:
+        return Refusal(refusals[3])
+
+    fired = {
+        observations[0]: chosen == "package" and facts.published is False,
+        observations[1]: chosen == "folder" and input_.package is not None,
+        observations[2]: chosen == "folder" and bool(_present(facts.origin)) and not use.origin,
+    }
+    return Named(parts=parts, observations=tuple(code for code in observations if fired.get(code, False)))
+
+
+def _split_version(locator: str) -> tuple[str, str, str | None] | None:
+    """The first `@` at index >= 1 not preceded by `/`: (stem, version, subpath), or `None` without one."""
+    for index in range(1, len(locator)):
+        if locator[index] != "@" or locator[index - 1] == "/":
+            continue
+        slash = locator.find("/", index)
+        if slash < 0:
+            return locator[:index], locator[index + 1 :], None
+        return locator[:index], locator[index + 1 : slash], locator[slash + 1 :]
+    return None
+
+
+def describe(identifier: str, /) -> Description | None:
+    """Reads the block an identifier was named through back from it, or `None`."""
+    spec = load_spec()
+    result = parse(identifier)
+    if result.status != spec.status("ok"):
+        return None
+    block = next(
+        (key for key, entry in _blocks(spec).items() if isinstance(entry, dict) and entry.get("type") == result.type),
+        None,
+    )
+    if block is None:
+        return None
+    dispatch = (spec.get_object("dispatch") or {}).get(result.type)
+    version_tail = isinstance(dispatch, dict) and dispatch.get("versionTail") is True
+    locator = result.locator
+    version: str | None = None
+    subpath: str | None = None
+    if version_tail:
+        split = _split_version(locator)
+        stem = locator
+        if split is not None:
+            stem, version, subpath = split
+            if not version or subpath == "":
+                return None
+        ecosystem, slash, rest = stem.partition("/")
+        if not slash or not ecosystem or not rest:
+            return None
+        if block != "package":
+            return None
+        return Description(
+            type=block,
+            package=PackageDescription(ecosystem=ecosystem, name=rest, version=version),
+            subpath=subpath,
+        )
+    origin = next((value for key, value in result.qualifiers if key == "origin"), None)
+    if not locator or origin == "":
+        return None
+    return Description(type=block, folder=FolderDescription(name=locator, origin=origin))

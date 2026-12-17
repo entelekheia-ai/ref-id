@@ -29,6 +29,8 @@ EXECUTED = [
     "relate",
     "verdict",
     "canonicalisation",
+    "name",
+    "describe",
 ]
 
 
@@ -222,3 +224,52 @@ def test_embedded_spec_matches_root() -> None:
     json_text, sidecar_text = ref_id.embedded_spec_text()
     assert json_text == (root / "ref-id.json").read_text(encoding="utf-8")
     assert sidecar_text == (root / "ref-id.json.sha256").read_text(encoding="utf-8")
+
+
+def _name_vectors() -> list[dict[str, Any]]:
+    return load_spec().vectors("name")
+
+
+@pytest.mark.parametrize("vector", _name_vectors(), ids=lambda v: v["name"])
+def test_name_vectors(vector: dict[str, Any]) -> None:
+    result = ref_id.name(ref_id.NameInput.from_json(vector["input"]))
+    assert ref_id.canonicalise(result.to_json()) == ref_id.canonicalise(vector["expect"]), vector["name"]
+
+
+def _describe_vectors() -> list[dict[str, Any]]:
+    return load_spec().vectors("describe")
+
+
+def _derive(expect: dict[str, Any]) -> dict[str, Any]:
+    """The `NameInput` a describe result stands for. Test code only, never a public function."""
+    block = expect["type"]
+    facts = dict(expect[block])
+    if block == "package":
+        facts["published"] = True
+    derived: dict[str, Any] = {
+        block: facts,
+        "use": {
+            "type": block,
+            "version": "version" in facts,
+            "subpath": "subpath" in expect,
+            "origin": "origin" in facts,
+        },
+    }
+    if "subpath" in expect:
+        derived["subpath"] = expect["subpath"]
+    return derived
+
+
+@pytest.mark.parametrize("vector", _describe_vectors(), ids=lambda v: v["name"])
+def test_describe_vectors(vector: dict[str, Any]) -> None:
+    got = ref_id.describe(vector["identifier"])
+    expect = vector["expect"]
+    if expect is None:
+        assert got is None, vector["name"]
+        return
+    assert got is not None, vector["name"]
+    assert ref_id.canonicalise(got.to_json()) == ref_id.canonicalise(expect), vector["name"]
+    if "roundtrip" in vector:
+        named = ref_id.name(ref_id.NameInput.from_json(_derive(expect)))
+        assert isinstance(named, ref_id.Named), vector["name"]
+        assert ref_id.canonicalise(named.to_json()["parts"]) == ref_id.canonicalise(vector["roundtrip"]), vector["name"]
