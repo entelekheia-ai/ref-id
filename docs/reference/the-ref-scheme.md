@@ -663,8 +663,8 @@ State is a value on the relation, never a field of the node, and never a reason 
 
 ## Naming a package or a folder
 
-Two functions sit beside `build()` and `parse()`; both are pure, read the `naming` key of the specification,
-and touch no disk, network or process.
+Two functions sit beside `build()` and `parse()`; both are pure functions of their argument and of the
+bundled specification's `naming` key. They read no disk beyond that specification, and no network or process.
 
 **`name(input)`** turns facts a caller already gathered into the parts `build()` takes. The input has a
 `package` block (`ecosystem`, `name`, `published`, optional `version`), a `folder` block (`name`, optional
@@ -682,7 +682,8 @@ flags `version`, `subpath` and `origin`, each off when absent. It returns `{ par
 Observations are facts about a successful result, in the order `package-unpublished`, `package-declared`
 (a folder was chosen while a package block is present) and `folder-without-origin`. The locator is the
 fields concatenated literally: `name()` does not normalise, so a caller **MUST** hand it an origin already in
-the `origin-url` form (`https://host/path`, lowercase host, no `.git`, no trailing slash). An SSH remote such
+the `origin-url` form of the [location qualifiers](#location-qualifiers): `https://host/path`, lowercase ASCII
+throughout, no port, userinfo, dot segment, `.git` or trailing slash. An SSH remote such
 as `git@github.com:acme/handbook.git` is refused as `out-of-format`, not rewritten.
 
 An argument outside the `NameInput` schema — a missing required member, a member of the wrong type, an
@@ -695,7 +696,9 @@ accepts it, and a name or version holding `@` or `/` can collide with another in
 
 **`describe(id)`** reads an identifier back into those facts, or returns null when it is not a well-formed
 `pkg` or `folder` identifier. It returns literal substrings: the package name keeps its namespace, and the
-version is split at the first `@` that is not at index 0 and not after a `/`.
+version is split at the first `@` that is not at index 0 and not after a `/`. For a `folder` identifier the whole
+locator is the name: `describe()` never splits it into a name and a subpath, so `name()` followed by
+`describe()` gives back `handbook/docs/guide.md` as the folder's name, not `handbook` plus a subpath.
 
 ```ts
 import { build, describe, name } from "@entelekheia/ref-id"
