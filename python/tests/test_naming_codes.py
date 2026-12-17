@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import ast
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -68,3 +70,74 @@ def test_emitted_observation_codes_equal_the_specification() -> None:
 def test_malformed_input_is_a_caller_error(bad: Any) -> None:
     with pytest.raises(ValueError, match="not a NameInput"):
         ref_id.NameInput.from_json(bad)
+
+
+def _wrong_type_cases() -> list[Any]:
+    """For every member of every level of the declared schema, a value of a type it does not declare."""
+    schema = load_spec().get_object("openRPC", "components", "schemas", "NameInput")
+    assert schema is not None
+    cases: list[Any] = []
+
+    def valid(node: dict[str, Any]) -> Any:
+        if node["type"] == "object":
+            return {k: valid(node["properties"][k]) for k in node.get("required", [])}
+        return {"string": "x", "boolean": True}[node["type"]]
+
+    def wrong(node: dict[str, Any]) -> Any:
+        return {"object": ["x"], "string": 1, "boolean": "yes"}[node["type"]]
+
+    def walk(node: dict[str, Any], path: list[str]) -> None:
+        for key, member in node["properties"].items():
+            doc: Any = valid(schema)
+            # make sure the path to `key` exists, then plant the wrong value
+            cursor = doc
+            for step in path:
+                cursor = cursor.setdefault(step, valid(_at(schema, path[: path.index(step) + 1])))
+            cursor[key] = wrong(member)
+            cases.append(doc)
+            if member["type"] == "object":
+                walk(member, [*path, key])
+
+    walk(schema, [])
+    return cases
+
+
+def _at(schema: dict[str, Any], path: list[str]) -> dict[str, Any]:
+    node = schema
+    for step in path:
+        node = node["properties"][step]
+    return node
+
+
+def test_every_member_of_every_level_rejects_a_wrong_type() -> None:
+    cases = _wrong_type_cases()
+    assert len(cases) >= 11
+    for case in cases:
+        with pytest.raises(ValueError, match="not a NameInput"):
+            ref_id.NameInput.from_json(case)
+
+
+def test_a_missing_schema_is_a_broken_install_not_acceptance(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ref_id import types
+
+    class _NoSchema:
+        def get_object(self, *path: str) -> None:
+            return None
+
+    monkeypatch.setattr("ref_id.spec.load_spec", lambda: _NoSchema())
+    with pytest.raises(ref_id.SpecIntegrityError):
+        types._name_input_schema()
+
+
+def test_name_line_protocol_survives_unreadable_lines() -> None:
+    root = Path(__file__).resolve().parents[1]
+    lines = ["not json", "[]", "null", "[" * 100000, '{"use":{"type":"package"},"folder":"x"}']
+    done = subprocess.run(
+        [sys.executable, str(root / "tools" / "parse_lines.py"), "--name"],
+        input="\n".join(lines) + "\n",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.stdout.splitlines() == ['{"threw":"not a NameInput"}'] * len(lines)
+    assert done.returncode == 1

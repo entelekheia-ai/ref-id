@@ -131,6 +131,22 @@ and `use.type` outside `["package","folder"]`, are `not a NameInput` exactly lik
 that is not a JSON object (`null`, `[]`) is also `{"threw":"not a NameInput"}`. Check:
 `npm run test:differential` reports 0 disagreements on the `outside-schema` line for your row.
 
+## Follow-up 3 (decided; one rule for the class)
+
+The review of 5fe3614..310a8ed found the `NameInput` schema still written into code, and the readers
+differing on lines that are not JSON. One structural rule removes the class:
+
+- The reader walks `openRPC.components.schemas.NameInput` from the embedded spec — `properties`, `required`,
+  `type` and `enum` at each level — and writes no member name, type or enum value in code. A schema it cannot
+  find is a broken install: stop loudly (throw / panic / raise an error that is **not** a `ValueError` /
+  `preconditionFailure`), never fall back to accepting.
+- `--name`: any line the port cannot turn into a `NameInput` — not JSON, not an object, nested past the
+  decoder's limit, outside the schema — prints `{"threw":"not a NameInput"}`, and the run continues and exits
+  1 at the end. Only a broken install stops the run.
+- One test over the class: a wrong type for every member of every level (`package.name: ["x"]`,
+  `package.ecosystem: 1`, `use.version: "yes"`, `use: 1`, `folder: "x"`, …) is a caller error.
+- Python: `types.py:328,370,381` fail open when the schema is missing; `tools/parse_lines.py:60` crashes on `RecursionError` and its `except ValueError` also catches `SpecIntegrityError`.
+
 ## Implementation order
 
 - [ ] P0 — types and `name()`

@@ -317,46 +317,19 @@ class NameInput:
 
     @classmethod
     def from_json(cls, obj: object, /) -> NameInput:
-        """Reads the `NameInput` JSON shape the vectors and the line protocol carry. A required member
-        missing, or any member of the wrong type, raises `ValueError("not a NameInput: …")`."""
-        schema = _name_input_schema()
-        root = _object(obj, "input")
-        _known_members(root, schema, "input")
-        use = _object(_required(root, "use"), "use")
-        _known_members(use, _member(schema, "use"), "use")
-        allowed = _member(_member(schema, "use"), "type").get("enum")
-        if isinstance(allowed, list) and use.get("type") not in allowed:
-            raise _not_a_name_input("use.type is not one of the declared types")
-        package = root.get("package") if "package" in root else None
-        folder = root.get("folder") if "folder" in root else None
-        package_facts: PackageFacts | None = None
-        if "package" in root:
-            p = _object(package, "package")
-            _known_members(p, _member(schema, "package"), "package")
-            package_facts = PackageFacts(
-                ecosystem=_text(_required(p, "ecosystem"), "package.ecosystem"),
-                name=_text(_required(p, "name"), "package.name"),
-                published=_flag(_required(p, "published"), "package.published"),
-                version=_optional_text(p, "version", "package.version"),
-            )
-        folder_facts: FolderFacts | None = None
-        if "folder" in root:
-            f = _object(folder, "folder")
-            _known_members(f, _member(schema, "folder"), "folder")
-            folder_facts = FolderFacts(
-                name=_text(_required(f, "name"), "folder.name"),
-                origin=_optional_text(f, "origin", "folder.origin"),
-            )
+        """Reads the `NameInput` JSON shape the vectors and the line protocol carry. The value is checked
+        against `openRPC.components.schemas.NameInput` of the embedded specification, walked as written; a
+        value outside it raises `ValueError("not a NameInput: …")`. A specification without that schema
+        raises `SpecIntegrityError`, never accepts."""
+        _check(obj, _name_input_schema(), "input")
+        assert isinstance(obj, dict)
+        package = obj.get("package")
+        folder = obj.get("folder")
         return cls(
-            use=NameUse(
-                type=_text(_required(use, "type"), "use.type"),
-                version=_optional_flag(use, "version", "use.version"),
-                subpath=_optional_flag(use, "subpath", "use.subpath"),
-                origin=_optional_flag(use, "origin", "use.origin"),
-            ),
-            package=package_facts,
-            folder=folder_facts,
-            subpath=_optional_text(root, "subpath", "subpath"),
+            use=NameUse(**obj["use"]),
+            package=None if package is None else PackageFacts(**package),
+            folder=None if folder is None else FolderFacts(**folder),
+            subpath=obj.get("subpath"),
         )
 
 
@@ -365,56 +338,54 @@ def _not_a_name_input(why: str) -> ValueError:
 
 
 def _name_input_schema() -> Mapping[str, Any]:
+    from .errors import SpecIntegrityError
     from .spec import load_spec
 
-    return load_spec().get_object("openRPC", "components", "schemas", "NameInput") or {}
+    schema = load_spec().get_object("openRPC", "components", "schemas", "NameInput")
+    if schema is None:
+        raise SpecIntegrityError("spec/ref-id.json does not declare openRPC.components.schemas.NameInput")
+    return schema
 
 
-def _member(schema: Mapping[str, Any], key: str) -> dict[str, Any]:
-    properties = schema.get("properties")
-    member = properties.get(key) if isinstance(properties, dict) else None
-    return member if isinstance(member, dict) else {}
+_JSON_TYPES: dict[str, type | tuple[type, ...]] = {
+    "object": dict,
+    "string": str,
+    "boolean": bool,
+    "array": list,
+    "integer": int,
+    "number": (int, float),
+}
 
 
-def _known_members(obj: Mapping[str, Any], schema: Mapping[str, Any], where: str) -> None:
-    properties = schema.get("properties")
-    if not isinstance(properties, dict):
-        return
-    for key in obj:
-        if key not in properties:
-            raise _not_a_name_input(f"{where}.{key} is not a member")
+def _check(value: object, schema: Mapping[str, Any], where: str) -> None:
+    """Walks `type`, `enum`, `required`, `properties` and `additionalProperties` of a schema node."""
+    declared = schema.get("type")
+    if declared is not None:
+        expected = _JSON_TYPES.get(declared) if isinstance(declared, str) else None
+        if expected is None:
+            from .errors import SpecIntegrityError
 
-
-def _object(value: object, where: str) -> Mapping[str, Any]:
+            raise SpecIntegrityError(f"NameInput declares a type this reader does not know at {where}")
+        if not isinstance(value, expected) or (declared in ("integer", "number") and isinstance(value, bool)):
+            raise _not_a_name_input(f"{where} is not of type {declared}")
+        if declared == "boolean" and not isinstance(value, bool):
+            raise _not_a_name_input(f"{where} is not of type {declared}")
+    enum = schema.get("enum")
+    if isinstance(enum, list) and value not in enum:
+        raise _not_a_name_input(f"{where} is not one of the declared values")
     if not isinstance(value, dict):
-        raise _not_a_name_input(f"{where} is not an object")
-    return value
-
-
-def _required(obj: Mapping[str, Any], key: str) -> Any:
-    if key not in obj:
-        raise _not_a_name_input(f"{key} is missing")
-    return obj[key]
-
-
-def _text(value: object, where: str) -> str:
-    if not isinstance(value, str):
-        raise _not_a_name_input(f"{where} is not a string")
-    return value
-
-
-def _flag(value: object, where: str) -> bool:
-    if not isinstance(value, bool):
-        raise _not_a_name_input(f"{where} is not a boolean")
-    return value
-
-
-def _optional_text(obj: Mapping[str, Any], key: str, where: str) -> str | None:
-    return _text(obj[key], where) if key in obj else None
-
-
-def _optional_flag(obj: Mapping[str, Any], key: str, where: str) -> bool:
-    return _flag(obj[key], where) if key in obj else False
+        return
+    properties = schema.get("properties")
+    properties = properties if isinstance(properties, dict) else {}
+    required = schema.get("required")
+    for key in required if isinstance(required, list) else []:
+        if key not in value:
+            raise _not_a_name_input(f"{where}.{key} is missing")
+    for key, member in value.items():
+        if key in properties and isinstance(properties[key], dict):
+            _check(member, properties[key], f"{where}.{key}")
+        elif schema.get("additionalProperties") is False:
+            raise _not_a_name_input(f"{where}.{key} is not a member")
 
 
 @dataclass(frozen=True, slots=True)

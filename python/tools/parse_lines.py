@@ -57,7 +57,9 @@ def _name(lines: list[str]) -> int:
     for line in lines:
         try:
             result = ref_id.name(ref_id.NameInput.from_json(json.loads(line)))
-        except ValueError:
+        except ref_id.SpecIntegrityError:
+            raise  # a broken install stops the run; it is a `ValueError` only by inheritance
+        except (ValueError, RecursionError):
             failures += 1
             sys.stdout.write(ref_id.canonicalise({"threw": "not a NameInput"}) + "\n")
             continue
