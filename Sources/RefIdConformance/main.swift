@@ -112,15 +112,49 @@ if CommandLine.arguments.contains("--pairs") {
     exit(0)
 }
 
-func nameInputFromJSON(_ json: [String: Any]) -> NameInput {
+/// A JSON boolean, never a number: `JSONSerialization` reads `1` and `true` into the same `NSNumber`.
+func jsonBool(_ value: Any?) -> Bool? {
+    guard let number = value as? NSNumber else { return nil }
+    #if canImport(Darwin)
+    return CFGetTypeID(number) == CFBooleanGetTypeID() ? number.boolValue : nil
+    #else
+    return value is Bool ? number.boolValue : nil
+    #endif
+}
+
+/// Reads a `NameInput` strictly (`NameInput` in the OpenRPC schemas): a required member missing, an unknown
+/// member, or a member of the wrong type is `nil`, a caller error and never a refusal.
+func nameInputFromJSON(_ json: [String: Any]) -> NameInput? {
+    func object(_ key: String, _ from: [String: Any], allowed: Set<String>) -> [String: Any]?? {
+        guard let raw = from[key] else { return .some(nil) }
+        guard let dict = raw as? [String: Any], Set(dict.keys).isSubset(of: allowed) else { return nil }
+        return .some(dict)
+    }
+    guard Set(json.keys).isSubset(of: ["package", "folder", "subpath", "use"]) else { return nil }
     var package: NamePackage?
-    if let p = json["package"] as? [String: Any] {
-        package = NamePackage(ecosystem: p["ecosystem"] as? String ?? "", name: p["name"] as? String ?? "", version: p["version"] as? String, published: p["published"] as? Bool ?? false)
+    guard let rawPackage = object("package", json, allowed: ["ecosystem", "name", "version", "published"]) else { return nil }
+    if let p = rawPackage {
+        guard let ecosystem = p["ecosystem"] as? String, let name = p["name"] as? String, let published = jsonBool(p["published"]) else { return nil }
+        if let v = p["version"], !(v is String) { return nil }
+        package = NamePackage(ecosystem: ecosystem, name: name, version: p["version"] as? String, published: published)
     }
     var folder: NameFolder?
-    if let f = json["folder"] as? [String: Any] { folder = NameFolder(name: f["name"] as? String ?? "", origin: f["origin"] as? String) }
-    let u = json["use"] as? [String: Any] ?? [:]
-    let use = NameUse(type: u["type"] as? String ?? "", version: u["version"] as? Bool ?? false, subpath: u["subpath"] as? Bool ?? false, origin: u["origin"] as? Bool ?? false)
+    guard let rawFolder = object("folder", json, allowed: ["name", "origin"]) else { return nil }
+    if let f = rawFolder {
+        guard let name = f["name"] as? String else { return nil }
+        if let o = f["origin"], !(o is String) { return nil }
+        folder = NameFolder(name: name, origin: f["origin"] as? String)
+    }
+    if let s = json["subpath"], !(s is String) { return nil }
+    guard let rawUse = object("use", json, allowed: ["type", "version", "subpath", "origin"]), let u = rawUse,
+          let type = u["type"] as? String else { return nil }
+    var flags: [String: Bool] = [:]
+    for key in ["version", "subpath", "origin"] {
+        guard let raw = u[key] else { continue }
+        guard let flag = jsonBool(raw) else { return nil }
+        flags[key] = flag
+    }
+    let use = NameUse(type: type, version: flags["version"] ?? false, subpath: flags["subpath"] ?? false, origin: flags["origin"] ?? false)
     return NameInput(package: package, folder: folder, subpath: json["subpath"] as? String, use: use)
 }
 
@@ -173,14 +207,21 @@ func roundtripInput(_ d: Description) -> NameInput {
 
 // `--name`: one `NameInput` JSON per line; one canonical `NameResult` per line.
 if CommandLine.arguments.contains("--name") {
+    var threw = false
     while let line = readLine(strippingNewline: true) {
         guard let data = line.data(using: .utf8), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             print("{\"threw\":\"not a JSON object\"}")
+            threw = true
             continue
         }
-        print(try canonicalise(nameResultToJSON(name(nameInputFromJSON(json)))))
+        guard let input = nameInputFromJSON(json) else {
+            print("{\"threw\":\"not a NameInput\"}")
+            threw = true
+            continue
+        }
+        print(try canonicalise(nameResultToJSON(name(input))))
     }
-    exit(0)
+    exit(threw ? 1 : 0)
 }
 
 // `--describe`: one identifier per line (escaped as `--parse` escapes it); one canonical `Description` or `null`.
@@ -295,7 +336,8 @@ func mirroredVerdict(_ result: VerdictResult?) -> VerdictResult? {
 func runNamingVectors() throws {
     for vector in try vectors("name") {
         let label = vector["name"] as? String ?? "?"
-        let got = try canonical(nameResultToJSON(name(nameInputFromJSON(vector["input"] as? [String: Any] ?? [:]))))
+        guard let input = nameInputFromJSON(vector["input"] as? [String: Any] ?? [:]) else { check(false, "name: \(label): input is not a NameInput"); continue }
+        let got = try canonical(nameResultToJSON(name(input)))
         let want = try canonical(vector["expect"] ?? NSNull())
         check(got == want, "name: \(label): got \(got), want \(want)")
     }

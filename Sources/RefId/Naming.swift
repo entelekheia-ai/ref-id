@@ -38,7 +38,8 @@ private func isOn(_ use: NameUse, _ flag: String) -> Bool {
 }
 
 public func name(_ input: NameInput) -> NameResult {
-    guard let spec = try? loadSpec() else { return .refused("out-of-format") }
+    // The embedded specification is verified at load; one that does not load is a broken build, not an input.
+    guard let spec = try? loadSpec() else { preconditionFailure("the embedded specification does not load") }
     func refuse(_ wanted: String) -> NameResult { .refused(code(spec, "refusals", wanted)) }
 
     let blocks = spec.dictionary("naming", "blocks")
@@ -107,8 +108,8 @@ private func nonEmpty(_ bytes: ArraySlice<UInt8>) -> String? {
 /// Reads an identifier back into the block it was named through (`naming.describe.rule`): `nil` unless it
 /// parses ok and its type is the type of a block, or when a piece would be an empty string.
 public func describe(_ identifier: String) -> Description? {
-    guard let spec = try? loadSpec(), let parsed = try? parse(identifier),
-          let ok = try? spec.status("ok"), parsed.status == ok else { return nil }
+    guard let spec = try? loadSpec() else { preconditionFailure("the embedded specification does not load") }
+    guard let parsed = try? parse(identifier), let ok = try? spec.status("ok"), parsed.status == ok else { return nil }
     let blocks = spec.dictionary("naming", "blocks")
     guard let blockKey = blocks.keys.sorted().first(where: { (blocks[$0] as? [String: Any])?["type"] as? String == parsed.type }) else { return nil }
 
