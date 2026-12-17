@@ -244,7 +244,7 @@ The caller reruns each gate and compares counts with the report.
   calls `name()`, and the deleted functions are those named in Design. `ref-id-port-implementer`
   (TypeScript). Acceptance: `npm run test:identify` green on the golden outputs, unchanged between the
   two commits.
-- [ ] **Track 8 — Docs and release.** Update `docs/reference/` (including the caller's duty to normalise an origin), `docs/how-to/mint-an-identifier.md`,
+- [x] **Track 8 — Docs and release.** Update `docs/reference/` (including the caller's duty to normalise an origin), `docs/how-to/mint-an-identifier.md`,
   `docs/how-to/identify-a-file.md` and the Step 3 table of `.agents/skills/identify/SKILL.md`; add the
   `.changeset/*.md`. Main loop.
 - [ ] Run `/vibe-ops:close-plan` — retrospective against the goals, the demotion check, the tracking

@@ -661,6 +661,59 @@ document model), a provenance marker (domain semantics, which belongs in `data`)
 
 State is a value on the relation, never a field of the node, and never a reason to prune.
 
+## Naming a package or a folder
+
+Two functions sit beside `build()` and `parse()`; both are pure, read the `naming` key of the specification,
+and touch no disk, network or process.
+
+**`name(input)`** turns facts a caller already gathered into the parts `build()` takes. The input has a
+`package` block (`ecosystem`, `name`, `published`, optional `version`), a `folder` block (`name`, optional
+`origin`), an optional `subpath`, and `use`, which states the choice: `type` (`package` or `folder`) and the
+flags `version`, `subpath` and `origin`, each off when absent. It returns `{ parts, observations }` or
+`{ refusal }`:
+
+| Refusal, in the order checked | When |
+|---|---|
+| `block-missing` | `use.type` names a block the input does not carry |
+| `flag-without-datum` | a flag is on and its datum is absent; an empty string counts as absent |
+| `subpath-without-version` | a package subpath was asked for without a version |
+| `out-of-format` | `build()` refuses the assembled parts |
+
+Observations are facts about a successful result, in the order `package-unpublished`, `package-declared`
+(a folder was chosen while a package block is present) and `folder-without-origin`. The locator is the
+fields concatenated literally: `name()` does not normalise, so a caller **MUST** hand it an origin already in
+the `origin-url` form (`https://host/path`, lowercase host, no `.git`, no trailing slash). An SSH remote such
+as `git@github.com:acme/handbook.git` is refused as `out-of-format`, not rewritten.
+
+An argument outside the `NameInput` schema — a missing required member, a member of the wrong type, an
+unknown member, `use.type` outside its two values — is a caller error, not a refusal: TypeScript throws a
+`TypeError`, and the Rust, Python and Swift readers refuse to construct the input.
+
+`name()` assembles what it is given. A package subpath holding `.` or `..` segments passes when `build()`
+accepts it, and a name or version holding `@` or `/` can collide with another input
+(`name: "x@1"` and `name: "x", version: "1"` give the same locator). Refusing those is the caller's duty.
+
+**`describe(id)`** reads an identifier back into those facts, or returns null when it is not a well-formed
+`pkg` or `folder` identifier. It returns literal substrings: the package name keeps its namespace, and the
+version is split at the first `@` that is not at index 0 and not after a `/`.
+
+```ts
+import { build, describe, name } from "@entelekheia/ref-id"
+
+const named = name({
+  folder: { name: "handbook", origin: "https://github.com/acme/handbook" },
+  subpath: "docs/guide.md",
+  use: { type: "folder", subpath: true, origin: true },
+})
+if ("parts" in named) console.log(build({ ...named.parts, fragment: "Setup" }))
+// ref:folder:handbook/docs/guide.md;origin=https://github.com/acme/handbook#Setup
+
+describe("ref:pkg:npm/left-pad@1.3.0/lib/index.js#leftPad")
+// { type: "package", package: { ecosystem: "npm", name: "left-pad", version: "1.3.0" }, subpath: "lib/index.js" }
+```
+
+The vector groups `name` and `describe` bind both; every implementation runs them.
+
 ## Extension points
 
 Four additions require no new identifier version: a **new locator type**, a **new qualifier key**, a **new
