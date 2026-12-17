@@ -49,6 +49,13 @@ def _codes(spec: Spec, key: str) -> list[str]:
     return [e["code"] for e in entries if isinstance(e, dict) and isinstance(e.get("code"), str)] if isinstance(entries, list) else []
 
 
+def _refuse(declared: list[str], code: str) -> Refusal:
+    """A refusal keyed by its code; a code the specification no longer declares is a fault, not a guess."""
+    if code not in declared:
+        raise RuntimeError(f"naming.refusals does not declare {code!r}")
+    return Refusal(code)
+
+
 def name(input_: NameInput, /) -> NameResult:
     """Composes the parts of an identifier from the caller's facts and choice. A refusal is returned."""
     spec = load_spec()
@@ -60,16 +67,16 @@ def name(input_: NameInput, /) -> NameResult:
     entry = blocks.get(chosen)
     facts = getattr(input_, chosen, None) if isinstance(entry, dict) else None
     if not isinstance(entry, dict) or facts is None:
-        return Refusal(refusals[0])
+        return _refuse(refusals, "block-missing")
     listed = [f for f in entry.get("flags", []) if isinstance(f, str)]
 
     flags = list((spec.get_object("naming", "flags") or {}).keys())
     data = {flag: _datum(input_, chosen, flag, listed) for flag in flags}
     for flag in flags:
         if getattr(use, flag, False) and data[flag] is None:
-            return Refusal(refusals[1])
+            return _refuse(refusals, "flag-without-datum")
     if "version" in listed and "subpath" in listed and use.subpath and not use.version:
-        return Refusal(refusals[2])
+        return _refuse(refusals, "subpath-without-version")
 
     if chosen == "package":
         locator = f"{facts.ecosystem}/{facts.name}"
@@ -87,12 +94,12 @@ def name(input_: NameInput, /) -> NameResult:
     try:
         build(parts)
     except BuildError:
-        return Refusal(refusals[3])
+        return _refuse(refusals, "out-of-format")
 
     fired = {
-        observations[0]: chosen == "package" and facts.published is False,
-        observations[1]: chosen == "folder" and input_.package is not None,
-        observations[2]: chosen == "folder" and bool(_present(facts.origin)) and not use.origin,
+        "package-unpublished": chosen == "package" and facts.published is False,
+        "package-declared": chosen == "folder" and input_.package is not None,
+        "folder-without-origin": chosen == "folder" and bool(_present(facts.origin)) and not use.origin,
     }
     return Named(parts=parts, observations=tuple(code for code in observations if fired.get(code, False)))
 

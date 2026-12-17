@@ -53,10 +53,16 @@ def _pairs(lines: list[str]) -> int:
 
 
 def _name(lines: list[str]) -> int:
+    failures = 0
     for line in lines:
-        result = ref_id.name(ref_id.NameInput.from_json(json.loads(line)))
+        try:
+            result = ref_id.name(ref_id.NameInput.from_json(json.loads(line)))
+        except ValueError:
+            failures += 1
+            sys.stdout.write(ref_id.canonicalise({"threw": "not a NameInput"}) + "\n")
+            continue
         sys.stdout.write(ref_id.canonicalise(result.to_json()) + "\n")
-    return 0
+    return 1 if failures else 0
 
 
 def _describe(lines: list[str]) -> int:

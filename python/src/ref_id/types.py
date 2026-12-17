@@ -316,29 +316,76 @@ class NameInput:
     subpath: str | None = None
 
     @classmethod
-    def from_json(cls, obj: Mapping[str, Any], /) -> NameInput:
-        """Reads the `NameInput` JSON shape the vectors and the line protocol carry."""
-        use = obj["use"]
-        package = obj.get("package")
-        folder = obj.get("folder")
+    def from_json(cls, obj: object, /) -> NameInput:
+        """Reads the `NameInput` JSON shape the vectors and the line protocol carry. A required member
+        missing, or any member of the wrong type, raises `ValueError("not a NameInput: …")`."""
+        root = _object(obj, "input")
+        use = _object(_required(root, "use"), "use")
+        package = root.get("package") if "package" in root else None
+        folder = root.get("folder") if "folder" in root else None
+        package_facts: PackageFacts | None = None
+        if "package" in root:
+            p = _object(package, "package")
+            package_facts = PackageFacts(
+                ecosystem=_text(_required(p, "ecosystem"), "package.ecosystem"),
+                name=_text(_required(p, "name"), "package.name"),
+                published=_flag(_required(p, "published"), "package.published"),
+                version=_optional_text(p, "version", "package.version"),
+            )
+        folder_facts: FolderFacts | None = None
+        if "folder" in root:
+            f = _object(folder, "folder")
+            folder_facts = FolderFacts(
+                name=_text(_required(f, "name"), "folder.name"),
+                origin=_optional_text(f, "origin", "folder.origin"),
+            )
         return cls(
             use=NameUse(
-                type=use["type"],
-                version=use.get("version", False),
-                subpath=use.get("subpath", False),
-                origin=use.get("origin", False),
+                type=_text(_required(use, "type"), "use.type"),
+                version=_optional_flag(use, "version", "use.version"),
+                subpath=_optional_flag(use, "subpath", "use.subpath"),
+                origin=_optional_flag(use, "origin", "use.origin"),
             ),
-            package=None
-            if package is None
-            else PackageFacts(
-                ecosystem=package["ecosystem"],
-                name=package["name"],
-                published=package["published"],
-                version=package.get("version"),
-            ),
-            folder=None if folder is None else FolderFacts(name=folder["name"], origin=folder.get("origin")),
-            subpath=obj.get("subpath"),
+            package=package_facts,
+            folder=folder_facts,
+            subpath=_optional_text(root, "subpath", "subpath"),
         )
+
+
+def _not_a_name_input(why: str) -> ValueError:
+    return ValueError(f"not a NameInput: {why}")
+
+
+def _object(value: object, where: str) -> Mapping[str, Any]:
+    if not isinstance(value, dict):
+        raise _not_a_name_input(f"{where} is not an object")
+    return value
+
+
+def _required(obj: Mapping[str, Any], key: str) -> Any:
+    if key not in obj:
+        raise _not_a_name_input(f"{key} is missing")
+    return obj[key]
+
+
+def _text(value: object, where: str) -> str:
+    if not isinstance(value, str):
+        raise _not_a_name_input(f"{where} is not a string")
+    return value
+
+
+def _flag(value: object, where: str) -> bool:
+    if not isinstance(value, bool):
+        raise _not_a_name_input(f"{where} is not a boolean")
+    return value
+
+
+def _optional_text(obj: Mapping[str, Any], key: str, where: str) -> str | None:
+    return _text(obj[key], where) if key in obj else None
+
+
+def _optional_flag(obj: Mapping[str, Any], key: str, where: str) -> bool:
+    return _flag(obj[key], where) if key in obj else False
 
 
 @dataclass(frozen=True, slots=True)
