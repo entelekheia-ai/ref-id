@@ -400,6 +400,18 @@ const OUTSIDE = [
   `{"folder":{"name":"x","extra":1},"use":{"type":"folder"}}`,
   `{"folder":{"name":"x"},"use":{"type":"folder","extra":true}}`,
   `{"package":{"ecosystem":"npm","name":"x","published":true,"extra":1},"use":{"type":"package"}}`,
+  `{"package":{"ecosystem":"npm","name":["x"],"published":true},"use":{"type":"package"}}`,
+  `{"package":{"ecosystem":1,"name":"x","published":true},"use":{"type":"package"}}`,
+  `{"package":{"ecosystem":"npm","name":"x","published":true},"use":{"type":"package","version":"yes"}}`,
+  `{"package":{"ecosystem":"npm","name":"x","published":1},"use":{"type":"package"}}`,
+  `{"folder":{"name":"x"},"use":1}`,
+  `{"folder":{"name":"x"},"use":[]}`,
+  `{"folder":"x","use":{"type":"folder"}}`,
+  `{"folder":{"name":"x"},"package":[],"use":{"type":"folder"}}`,
+  `{"folder":{"name":{"x":1}},"use":{"type":"folder"}}`,
+  `{"folder":{"name":"x"},"use":{"type":"folder","subpath":null}}`,
+  `not json`,
+  `{"folder":{"name":"x"`,
 ]
 const THREW = JSON.stringify({ threw: "not a NameInput" })
 
@@ -432,6 +444,11 @@ const namingRuns = await Promise.all(
 )
 
 let namingFailures = 0
+const candidates = []
+const purlCandidate = (line, mine, theirs) =>
+  JSON.parse(line).use?.type === "package" &&
+  [mine, theirs].includes(JSON.stringify({ refusal: "out-of-format" })) &&
+  [mine, theirs].some((row) => row.startsWith(`{"observations"`))
 let namingKnown = 0
 const namingReference = namingRuns[0]
 const passes = [
@@ -466,16 +483,48 @@ for (const [index, [name]] of ports.entries()) {
       if (mine === undefined || mine === theirs) continue
       const exempt = !SHARES_THE_REFERENCE_VALIDATOR.has(name) && (
         (label === "describe" && knownInputs.has(`${name}\u0000${line}`)) ||
-        (label === "name" && JSON.parse(line).use?.type === "package" && [mine, theirs].includes(JSON.stringify({ refusal: "out-of-format" })) && [mine, theirs].some((row) => row.startsWith(`{"observations"`)))
+        (label === "name" && purlCandidate(line, mine, theirs))
       )
       if (exempt) {
-        namingKnown += 1
+        // Held until its cause is checked: a candidate counts as a known edge only when the port that refused
+        // reads the identifier the other side built as malformed. Without that, any refusal a port invents
+        // for a package hides under this rule (a review planted one; 385 edges, every gate green).
+        candidates.push({ name, label, line, mine, theirs })
         continue
       }
       namingFailures += 1
       if (shown++ < 20) console.error(`${name} (${label}): ${line}\n  reference ${mine}, ${name} ${theirs}`)
     }
   }
+}
+// The cause check. For each candidate, the refusing side parses `ref:pkg:<locator>` the accepting side built;
+// `name()` puts no qualifier on a package, so that string is the whole identifier.
+const REFUSED = JSON.stringify({ refusal: "out-of-format" })
+const byRefuser = new Map()
+for (const c of candidates) {
+  const [refuser, accepted] = c.theirs === REFUSED ? [c.name, c.mine] : [ports[0][0], c.theirs]
+  c.refuser = refuser
+  c.id = `ref:pkg:${JSON.parse(accepted).parts.locator}`
+  if (!byRefuser.has(refuser)) byRefuser.set(refuser, new Set())
+  byRefuser.get(refuser).add(c.id)
+}
+const verdicts = new Map()
+await Promise.all(
+  [...byRefuser].map(async ([refuser, ids]) => {
+    const [, launcher, parseArgs] = ports.find(([portName]) => portName === refuser)
+    const list = [...ids]
+    const { rows, error } = await launch(launcher, `${refuser} (cause check)`, parseArgs, list)
+    if (error) throw error
+    list.forEach((id, i) => verdicts.set(`${refuser}\u0000${id}`, rows[i].status))
+  }),
+)
+for (const c of candidates) {
+  if (verdicts.get(`${c.refuser}\u0000${c.id}`) === "malformed") {
+    namingKnown += 1
+    continue
+  }
+  namingFailures += 1
+  console.error(`${c.name} (${c.label}): ${c.line}\n  reference ${c.mine}, ${c.name} ${c.theirs} — not a purl-validity edge: ${c.refuser} parses ${c.id} as ${verdicts.get(`${c.refuser}\u0000${c.id}`)}`)
 }
 const namingSuffix = namingKnown > 0 ? `, ${namingKnown} known purl-validity edge${namingKnown === 1 ? "" : "s"}` : ""
 console.log(`differential: ${inputs.length} describe + ${namingInputs.length} name + ${OUTSIDE.length} outside-schema lines × ${ports.length} implementations, ${namingFailures} disagreement${namingFailures === 1 ? "" : "s"}${namingSuffix}`)

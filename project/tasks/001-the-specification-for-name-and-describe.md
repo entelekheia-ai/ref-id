@@ -166,6 +166,21 @@ Add two modes to this port's line-protocol entry point, beside `--pairs`:
   enum are caller errors), read from the spec's schema rather than restated. — the differential is its gate.
 - Deferred minor: `cargo fmt` reformats 21 files on HEAD; the crate is not rustfmt-clean, so a port brief
   must not run it.
+- Reviewed: 5fe3614..310a8ed (Tracks 6–8 and the follow-ups), two `ref-id-reviewer` runs split by concern.
+- Ruling: the naming pass's purl exemption now holds a candidate until its cause is checked — the port that
+  refused must parse the identifier the other side built as `malformed`. — the first rule let a planted
+  Python fault (every `pypi` package refused) pass as 385 edges; with the cause check the same fault is 241
+  disagreements, and the 315 real edges still pass.
+- Ruling: the outside-schema lines gain a wrong type for each member of each level, non-object blocks, and
+  two lines that are not JSON (38 lines). — a planted TypeScript fault on `package.name` passed the 26.
+- Ruling: every port walks `openRPC.components.schemas.NameInput` for validation (type, enum, required,
+  properties, additionalProperties) and stops loudly when it is missing; member names survive only where the
+  reader fills its own structs. — the review found TypeScript and Swift restating it, Python failing open.
+- Deferred minor: JSON decoders differ on duplicate keys (Swift keeps the first) and on a lone surrogate
+  escape (Rust and Swift reject it). Confined to the runners' line protocol; the libraries read no JSON.
+- Deferred minor: identifiers the cause check parses (`ref:pkg:n/a/`, `.`/`..` package subpaths,
+  `ref:pkg:cargo/@scope/x`) are purl-validity edges not yet listed in
+  `docs/reference/implementation-differences.md`.
 
 ## Closure
 
