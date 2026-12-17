@@ -22,8 +22,41 @@ function datum(value: unknown): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined
 }
 
-/** Composes the parts of an identifier; a refusal is a returned value, never an exception. */
+const isObject = (value: unknown): value is Bag => typeof value === "object" && value !== null && !Array.isArray(value)
+
+/** Checks `value` against `spec.openRPC.components.schemas.NameInput`'s shape: a required member missing, or
+ * any member of the wrong type, is a caller error. */
+function assertNameInput(value: unknown): void {
+  const bad = (): never => {
+    throw new TypeError("not a NameInput")
+  }
+  const members = (bag: unknown, required: string[], types: Record<string, "string" | "boolean">): Bag => {
+    if (!isObject(bag)) return bad()
+    for (const key of required) if (!Object.hasOwn(bag, key)) bad()
+    for (const [key, type] of Object.entries(types)) {
+      if (Object.hasOwn(bag, key) && typeof bag[key] !== type) bad()
+    }
+    return bag
+  }
+  const input = members(value, ["use"], { subpath: "string" })
+  const use = members(input.use, ["type"], { type: "string", version: "boolean", subpath: "boolean", origin: "boolean" })
+  if (use.type !== "package" && use.type !== "folder") bad()
+  if (Object.hasOwn(input, "package")) {
+    members(input.package, ["ecosystem", "name", "published"], {
+      ecosystem: "string",
+      name: "string",
+      version: "string",
+      published: "boolean",
+    })
+  }
+  if (Object.hasOwn(input, "folder")) members(input.folder, ["name"], { name: "string", origin: "string" })
+}
+
+/** Composes the parts of an identifier; a refusal is a returned value, never an exception. An argument
+ * outside the `NameInput` schema is a caller error: it throws a `TypeError` whose message starts
+ * `not a NameInput`. */
 export function name(input: NameInput): NameResult {
+  assertNameInput(input)
   const spec = loadSpec()
   const naming = spec.naming
   const use = own(input, "use")

@@ -5,6 +5,7 @@
 // test code only (`naming.describe.roundtrip`).
 
 import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
 import { test } from "node:test"
 import { describe, loadSpec, name } from "../src/index.ts"
 import type { Description, NameInput } from "../src/index.ts"
@@ -61,4 +62,39 @@ test("describe: every vector's result and round trip hold", async (t) => {
       }
     })
   }
+})
+
+test("name: an argument outside the NameInput schema throws, never refuses", () => {
+  const outside: unknown[] = [
+    { folder: {}, use: { type: "folder" } },
+    { folder: { name: null }, use: { type: "folder" } },
+    { package: { ecosystem: "npm", published: true }, use: { type: "package" } },
+    { package: { ecosystem: "npm", name: "x", published: true }, use: { type: "package", version: "yes" } },
+    { package: { ecosystem: "npm", name: "x", published: "true" }, use: { type: "package" } },
+    { folder: { name: "x" } },
+    null,
+  ]
+  for (const input of outside) {
+    assert.throws(
+      () => name(input as NameInput),
+      (error) => error instanceof TypeError && error.message.startsWith("not a NameInput"),
+      JSON.stringify(input),
+    )
+  }
+})
+
+test("parse-lines --name: a line outside the schema prints the threw line, goes on, and exits 1", () => {
+  const lines = [
+    JSON.stringify({ folder: {}, use: { type: "folder" } }),
+    JSON.stringify({ folder: { name: "docs" }, use: { type: "folder" } }),
+  ]
+  const run = spawnSync(process.execPath, ["--experimental-strip-types", "parse-lines.ts", "--name"], {
+    input: lines.join("\n") + "\n",
+    encoding: "utf8",
+    cwd: new URL("..", import.meta.url),
+  })
+  const out = run.stdout.trim().split("\n")
+  assert.equal(out[0], '{"threw":"not a NameInput"}')
+  assert.match(out[1]!, /^\{"observations":\[\],"parts":/)
+  assert.equal(run.status, 1)
 })

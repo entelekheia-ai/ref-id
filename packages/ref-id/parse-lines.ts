@@ -78,7 +78,19 @@ if (pairsMode && lines.length % 2 !== 0) {
     )
   }
 } else if (nameMode) {
-  for (const line of lines) console.log(canonicalise(name(JSON.parse(line))))
+  for (const line of lines) {
+    let result
+    try {
+      result = name(JSON.parse(line))
+    } catch (error) {
+      if (!(error instanceof TypeError) || !error.message.startsWith("not a NameInput")) throw error
+      failures += 1
+      console.log(canonicalise({ threw: "not a NameInput" }))
+      continue
+    }
+    console.log(canonicalise(result))
+  }
+  process.exitCode = failures === 0 ? 0 : 1
 } else if (describeMode) {
   for (const line of lines) console.log(canonicalise(describe(unescape(line))))
 } else {
