@@ -257,6 +257,14 @@ fn name_input_outside_the_schema_is_unreadable() {
         ("flag as number", serde_json::json!({"package": {"ecosystem": "npm", "name": "x", "published": true}, "use": {"type": "package", "version": 1}})),
         ("missing use.type", serde_json::json!({"use": {}})),
         ("missing package name", serde_json::json!({"package": {"ecosystem": "npm", "published": true}, "use": {"type": "package"}})),
+        ("top-level unknown member", serde_json::json!({"use": {"type": "package"}, "extra": 1})),
+        ("package unknown member", serde_json::json!({"package": {"ecosystem": "npm", "name": "x", "published": true, "extra": 1}, "use": {"type": "package"}})),
+        ("folder unknown member", serde_json::json!({"folder": {"name": "x", "extra": 1}, "use": {"type": "folder"}})),
+        ("use unknown member", serde_json::json!({"use": {"type": "folder", "extra": true}})),
+        ("use.type outside the enum", serde_json::json!({"use": {"type": "other"}})),
+        ("use.type not a string", serde_json::json!({"use": {"type": 5}})),
+        ("null", serde_json::Value::Null),
+        ("array", serde_json::json!([])),
         ("subpath not a string", serde_json::json!({"subpath": 3, "use": {"type": "package"}})),
     ];
     for (label, value) in cases {

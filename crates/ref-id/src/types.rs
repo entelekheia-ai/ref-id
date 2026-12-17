@@ -240,6 +240,12 @@ fn opt_string(map: &serde_json::Map<String, Value>, key: &str) -> Result<Option<
     opt_member(map, key, |v| v.as_str().map(String::from))
 }
 
+/// Refuses a member the `NameInput` schema does not declare at `at` (a JSON Pointer below the schema).
+fn closed(spec: &crate::spec::Spec, map: &serde_json::Map<String, Value>, at: &str) -> Result<(), ()> {
+    let props = spec.pointer(&format!("/openRPC/components/schemas/NameInput{at}/properties")).and_then(Value::as_object).ok_or(())?;
+    if map.keys().all(|k| props.contains_key(k)) { Ok(()) } else { Err(()) }
+}
+
 impl NameInput {
     /// Reads the JSON shape of `spec.openRPC` `NameInput`. `None` when the value is outside that schema: not an
     /// object, a required member missing, or any member of the wrong type. Nothing is defaulted except an absent
@@ -249,21 +255,34 @@ impl NameInput {
     }
 
     fn read(value: &Value) -> Result<NameInput, ()> {
+        let spec = crate::spec::load_spec().map_err(|_| ())?;
         let obj = value.as_object().ok_or(())?;
+        closed(spec, obj, "")?;
         let u = obj.get("use").and_then(Value::as_object).ok_or(())?;
+        closed(spec, u, "/properties/use")?;
+        let kinds = spec.pointer("/openRPC/components/schemas/NameInput/properties/use/properties/type/enum").and_then(Value::as_array).ok_or(())?;
+        if !u.get("type").is_some_and(|t| kinds.contains(t)) {
+            return Err(());
+        }
         let flag = |k: &str| -> Result<bool, ()> { Ok(opt_member(u, k, Value::as_bool)?.unwrap_or(false)) };
         let package = match opt_member(obj, "package", |v| v.as_object().cloned())? {
             None => None,
-            Some(p) => Some(PackageFacts {
-                ecosystem: req_str(&p, "ecosystem")?,
-                name: req_str(&p, "name")?,
-                version: opt_string(&p, "version")?,
-                published: p.get("published").and_then(Value::as_bool).ok_or(())?,
-            }),
+            Some(p) => {
+                closed(spec, &p, "/properties/package")?;
+                Some(PackageFacts {
+                    ecosystem: req_str(&p, "ecosystem")?,
+                    name: req_str(&p, "name")?,
+                    version: opt_string(&p, "version")?,
+                    published: p.get("published").and_then(Value::as_bool).ok_or(())?,
+                })
+            }
         };
         let folder = match opt_member(obj, "folder", |v| v.as_object().cloned())? {
             None => None,
-            Some(f) => Some(FolderFacts { name: req_str(&f, "name")?, origin: opt_string(&f, "origin")? }),
+            Some(f) => {
+                closed(spec, &f, "/properties/folder")?;
+                Some(FolderFacts { name: req_str(&f, "name")?, origin: opt_string(&f, "origin")? })
+            }
         };
         Ok(NameInput {
             package,
