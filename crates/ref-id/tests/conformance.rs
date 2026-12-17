@@ -247,6 +247,23 @@ fn name_vectors() {
     }
 }
 
+#[test]
+fn name_input_outside_the_schema_is_unreadable() {
+    let ok = serde_json::json!({"package": {"ecosystem": "npm", "name": "x", "published": true}, "use": {"type": "package"}});
+    assert!(NameInput::from_json(&ok).is_some());
+    let cases = [
+        ("missing published", serde_json::json!({"package": {"ecosystem": "npm", "name": "x"}, "use": {"type": "package"}})),
+        ("published as string", serde_json::json!({"package": {"ecosystem": "npm", "name": "x", "published": "false"}, "use": {"type": "package"}})),
+        ("flag as number", serde_json::json!({"package": {"ecosystem": "npm", "name": "x", "published": true}, "use": {"type": "package", "version": 1}})),
+        ("missing use.type", serde_json::json!({"use": {}})),
+        ("missing package name", serde_json::json!({"package": {"ecosystem": "npm", "published": true}, "use": {"type": "package"}})),
+        ("subpath not a string", serde_json::json!({"subpath": 3, "use": {"type": "package"}})),
+    ];
+    for (label, value) in cases {
+        assert!(NameInput::from_json(&value).is_none(), "{label}");
+    }
+}
+
 /// The input `name()` would need to reproduce a description: its block, `published: true` for a package,
 /// its subpath, and each flag on exactly when its datum is present. Test code only, never public surface.
 fn derive_input(expect: &Value) -> Value {

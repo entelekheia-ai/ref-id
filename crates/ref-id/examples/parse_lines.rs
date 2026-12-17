@@ -85,15 +85,23 @@ fn run_pairs() -> i32 {
 /// `--name`: each line is the JSON text of a `NameInput`; the output is the canonical JSON of the `NameResult`.
 /// A line that is not a `NameInput` prints `{"threw": ...}`, as the default protocol does for an error.
 fn run_name() -> i32 {
+    let mut failures = 0;
     for line in std::io::stdin().lock().lines() {
         let line = line.unwrap();
         let out = match serde_json::from_str::<Value>(&line).ok().and_then(|v| NameInput::from_json(&v)) {
             Some(input) => name_result_to_json(&name(&input)),
-            None => serde_json::json!({ "threw": "not a NameInput" }),
+            None => {
+                failures += 1;
+                serde_json::json!({ "threw": "not a NameInput" })
+            }
         };
         println!("{}", canonicalise(&out).unwrap());
     }
-    0
+    if failures == 0 {
+        0
+    } else {
+        1
+    }
 }
 
 /// `--describe`: each line is an identifier, escaped as in the default protocol; the output is the canonical

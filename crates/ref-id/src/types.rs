@@ -224,31 +224,52 @@ pub struct Description {
     pub subpath: Option<String>,
 }
 
-fn opt_str(map: &serde_json::Map<String, Value>, key: &str) -> Option<String> {
-    map.get(key).and_then(Value::as_str).map(String::from)
+/// A member that may be absent: `Ok(None)` when absent, `Err` when present with the wrong JSON type.
+fn opt_member<T>(map: &serde_json::Map<String, Value>, key: &str, read: impl Fn(&Value) -> Option<T>) -> Result<Option<T>, ()> {
+    match map.get(key) {
+        None => Ok(None),
+        Some(v) => read(v).map(Some).ok_or(()),
+    }
+}
+
+fn req_str(map: &serde_json::Map<String, Value>, key: &str) -> Result<String, ()> {
+    map.get(key).and_then(Value::as_str).map(String::from).ok_or(())
+}
+
+fn opt_string(map: &serde_json::Map<String, Value>, key: &str) -> Result<Option<String>, ()> {
+    opt_member(map, key, |v| v.as_str().map(String::from))
 }
 
 impl NameInput {
-    /// Reads the JSON shape of `spec.openRPC` `NameInput`; `None` when the value is not an object with a `use`.
+    /// Reads the JSON shape of `spec.openRPC` `NameInput`. `None` when the value is outside that schema: not an
+    /// object, a required member missing, or any member of the wrong type. Nothing is defaulted except an absent
+    /// flag of `use`, which the schema says is off.
     pub fn from_json(value: &Value) -> Option<NameInput> {
-        let obj = value.as_object()?;
-        let u = obj.get("use")?.as_object()?;
-        let flag = |k: &str| u.get(k).and_then(Value::as_bool).unwrap_or(false);
-        let package = obj.get("package").and_then(Value::as_object).map(|p| PackageFacts {
-            ecosystem: opt_str(p, "ecosystem").unwrap_or_default(),
-            name: opt_str(p, "name").unwrap_or_default(),
-            version: opt_str(p, "version"),
-            published: p.get("published").and_then(Value::as_bool).unwrap_or(false),
-        });
-        let folder = obj
-            .get("folder")
-            .and_then(Value::as_object)
-            .map(|f| FolderFacts { name: opt_str(f, "name").unwrap_or_default(), origin: opt_str(f, "origin") });
-        Some(NameInput {
+        Self::read(value).ok()
+    }
+
+    fn read(value: &Value) -> Result<NameInput, ()> {
+        let obj = value.as_object().ok_or(())?;
+        let u = obj.get("use").and_then(Value::as_object).ok_or(())?;
+        let flag = |k: &str| -> Result<bool, ()> { Ok(opt_member(u, k, Value::as_bool)?.unwrap_or(false)) };
+        let package = match opt_member(obj, "package", |v| v.as_object().cloned())? {
+            None => None,
+            Some(p) => Some(PackageFacts {
+                ecosystem: req_str(&p, "ecosystem")?,
+                name: req_str(&p, "name")?,
+                version: opt_string(&p, "version")?,
+                published: p.get("published").and_then(Value::as_bool).ok_or(())?,
+            }),
+        };
+        let folder = match opt_member(obj, "folder", |v| v.as_object().cloned())? {
+            None => None,
+            Some(f) => Some(FolderFacts { name: req_str(&f, "name")?, origin: opt_string(&f, "origin")? }),
+        };
+        Ok(NameInput {
             package,
             folder,
-            subpath: opt_str(obj, "subpath"),
-            r#use: NameUse { r#type: opt_str(u, "type").unwrap_or_default(), version: flag("version"), subpath: flag("subpath"), origin: flag("origin") },
+            subpath: opt_string(obj, "subpath")?,
+            r#use: NameUse { r#type: req_str(u, "type")?, version: flag("version")?, subpath: flag("subpath")?, origin: flag("origin")? },
         })
     }
 }
