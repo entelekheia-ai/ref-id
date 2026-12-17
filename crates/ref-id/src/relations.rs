@@ -58,7 +58,7 @@ impl IdentifierArg for Box<str> {
 }
 
 /// Whether `dispatch.<type>.versionTail` is set. Read from the spec, never guessed from punctuation.
-fn version_tail(spec: &Spec, r#type: &str) -> bool {
+pub(crate) fn version_tail(spec: &Spec, r#type: &str) -> bool {
     spec.object(&["dispatch"])
         .and_then(|m| m.get(r#type))
         .and_then(|entry| entry.get("versionTail"))

@@ -221,10 +221,10 @@ The caller reruns each gate and compares counts with the report.
   because the code names and the check order are judgements this plan owns. Acceptance: the seal,
   `openrpc-valid`, `surface-generated` and spec-bytes gates pass; the port suites are expected red, as
   described in Landing order.
-- [ ] **Track 2 — TypeScript reference.** Task: [002](../tasks/002-typescript-reference-name-and-describe.md). `name()` and `describe` in `packages/ref-id/src/`, shared by the
+- [x] **Track 2 — TypeScript reference.** Task: [002](../tasks/002-typescript-reference-name-and-describe.md). `name()` and `describe` in `packages/ref-id/src/`, shared by the
   Node and browser builds, plus the `parse-lines.ts` modes. `ref-id-port-implementer`. Acceptance:
   `npm test`, `npm run test:surface`, `npm run build` (browser graph walk) green.
-- [ ] **Track 3 — Rust port.** Task: [003](../tasks/003-rust-port-name-and-describe.md). `crates/ref-id/`, `Result` for the refusal, typed bindings in
+- [x] **Track 3 — Rust port.** Task: [003](../tasks/003-rust-port-name-and-describe.md). `crates/ref-id/`, `Result` for the refusal, typed bindings in
   `crates/ref-id/tests/surface.rs`, `examples/parse_lines.rs` modes. `ref-id-port-implementer`.
   Acceptance: `cargo test --workspace` green.
 - [x] **Track 4 — Python port.** Task: [004](../tasks/004-python-port-name-and-describe.md). `python/src/ref_id/`, `tools/parse_lines.py` modes.

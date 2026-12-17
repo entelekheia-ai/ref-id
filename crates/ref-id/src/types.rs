@@ -152,3 +152,167 @@ impl fmt::Display for RefIdError {
 }
 
 impl std::error::Error for RefIdError {}
+
+/// The package block of a `name()` input. `published` is the caller's assertion, never verified.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PackageFacts {
+    pub ecosystem: String,
+    pub name: String,
+    pub version: Option<String>,
+    pub published: bool,
+}
+
+/// The folder block of a `name()` input.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct FolderFacts {
+    pub name: String,
+    pub origin: Option<String>,
+}
+
+/// The caller's choice: the block to name through (`type`) and each piece it turns on. A flag absent is off.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct NameUse {
+    pub r#type: String,
+    pub version: bool,
+    pub subpath: bool,
+    pub origin: bool,
+}
+
+/// What `name()` takes: facts the caller gathered, and the choice.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct NameInput {
+    pub package: Option<PackageFacts>,
+    pub folder: Option<FolderFacts>,
+    pub subpath: Option<String>,
+    pub r#use: NameUse,
+}
+
+/// What `name()` returns when it accepts: the parts for `build()` and every observation that applies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Named {
+    pub parts: BuildParts,
+    pub observations: Vec<String>,
+}
+
+/// What `name()` returns when it refuses: one of the codes `naming.refusals` declares.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refusal {
+    pub code: String,
+}
+
+pub type NameResult = Result<Named, Refusal>;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackageDescription {
+    pub ecosystem: String,
+    pub name: String,
+    pub version: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderDescription {
+    pub name: String,
+    pub origin: Option<String>,
+}
+
+/// What `describe()` returns: the block an identifier was named through, as verbatim substrings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Description {
+    pub r#type: String,
+    pub package: Option<PackageDescription>,
+    pub folder: Option<FolderDescription>,
+    pub subpath: Option<String>,
+}
+
+fn opt_str(map: &serde_json::Map<String, Value>, key: &str) -> Option<String> {
+    map.get(key).and_then(Value::as_str).map(String::from)
+}
+
+impl NameInput {
+    /// Reads the JSON shape of `spec.openRPC` `NameInput`; `None` when the value is not an object with a `use`.
+    pub fn from_json(value: &Value) -> Option<NameInput> {
+        let obj = value.as_object()?;
+        let u = obj.get("use")?.as_object()?;
+        let flag = |k: &str| u.get(k).and_then(Value::as_bool).unwrap_or(false);
+        let package = obj.get("package").and_then(Value::as_object).map(|p| PackageFacts {
+            ecosystem: opt_str(p, "ecosystem").unwrap_or_default(),
+            name: opt_str(p, "name").unwrap_or_default(),
+            version: opt_str(p, "version"),
+            published: p.get("published").and_then(Value::as_bool).unwrap_or(false),
+        });
+        let folder = obj
+            .get("folder")
+            .and_then(Value::as_object)
+            .map(|f| FolderFacts { name: opt_str(f, "name").unwrap_or_default(), origin: opt_str(f, "origin") });
+        Some(NameInput {
+            package,
+            folder,
+            subpath: opt_str(obj, "subpath"),
+            r#use: NameUse { r#type: opt_str(u, "type").unwrap_or_default(), version: flag("version"), subpath: flag("subpath"), origin: flag("origin") },
+        })
+    }
+}
+
+impl BuildParts {
+    /// The JSON shape of `spec.openRPC` `BuildParts`; `qualifiers` and `fragment` keys are absent when empty.
+    pub fn to_json(&self) -> Value {
+        let mut out = serde_json::Map::new();
+        out.insert("type".into(), Value::String(self.r#type.clone()));
+        out.insert("locator".into(), Value::String(self.locator.clone()));
+        if !self.qualifiers.is_empty() {
+            let pairs = self
+                .qualifiers
+                .iter()
+                .map(|(k, v)| match v {
+                    QualifierValue::Plain(s) => json!([k, s]),
+                    QualifierValue::Nested(s) => json!([k, { "nested": s }]),
+                })
+                .collect();
+            out.insert("qualifiers".into(), Value::Array(pairs));
+        }
+        match &self.fragment {
+            Some(FragmentParts::Path(p)) => {
+                out.insert("fragment".into(), Value::String(p.clone()));
+            }
+            Some(FragmentParts::Full { path, refinements }) => {
+                out.insert("fragment".into(), json!({ "path": path, "refinements": pairs_json(refinements) }));
+            }
+            None => {}
+        }
+        Value::Object(out)
+    }
+}
+
+impl Named {
+    pub fn to_json(&self) -> Value {
+        json!({ "parts": self.parts.to_json(), "observations": self.observations })
+    }
+}
+
+impl Description {
+    pub fn to_json(&self) -> Value {
+        let mut out = serde_json::Map::new();
+        out.insert("type".into(), Value::String(self.r#type.clone()));
+        if let Some(p) = &self.package {
+            let mut m = serde_json::Map::new();
+            m.insert("ecosystem".into(), Value::String(p.ecosystem.clone()));
+            m.insert("name".into(), Value::String(p.name.clone()));
+            if let Some(v) = &p.version {
+                m.insert("version".into(), Value::String(v.clone()));
+            }
+            out.insert("package".into(), Value::Object(m));
+        }
+        if let Some(f) = &self.folder {
+            let mut m = serde_json::Map::new();
+            m.insert("name".into(), Value::String(f.name.clone()));
+            if let Some(o) = &f.origin {
+                m.insert("origin".into(), Value::String(o.clone()));
+            }
+            out.insert("folder".into(), Value::Object(m));
+        }
+        if let Some(s) = &self.subpath {
+            out.insert("subpath".into(), Value::String(s.clone()));
+        }
+        Value::Object(out)
+    }
+}
