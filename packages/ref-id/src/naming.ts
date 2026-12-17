@@ -8,7 +8,7 @@
 import { build } from "./build.ts"
 import { RefIdError } from "./errors.ts"
 import { parse } from "./parse.ts"
-import { loadSpec, status } from "./spec.ts"
+import { loadSpec, SpecIntegrityError, status } from "./spec.ts"
 import type { BuildParts, Description, NameInput, NameResult } from "./types.ts"
 
 type Bag = Record<string, unknown>
@@ -24,33 +24,52 @@ function datum(value: unknown): string | undefined {
 
 const isObject = (value: unknown): value is Bag => typeof value === "object" && value !== null && !Array.isArray(value)
 
-/** Checks `value` against `spec.openRPC.components.schemas.NameInput`'s shape: a required member missing, an unknown
- * member, or any member of the wrong type, is a caller error. */
+interface SchemaNode {
+  type?: string
+  enum?: unknown[]
+  required?: string[]
+  properties?: Record<string, SchemaNode>
+  additionalProperties?: boolean
+}
+
+/** The `NameInput` schema as the loaded spec declares it. A spec without it is a broken install, so this
+ * throws a `SpecIntegrityError` (not a `TypeError`): it is never read as a caller error, never accepted. */
+function nameInputSchema(): SchemaNode {
+  const schema = (loadSpec() as unknown as { openRPC?: { components?: { schemas?: { NameInput?: unknown } } } }).openRPC
+    ?.components?.schemas?.NameInput
+  if (!isObject(schema) || !isObject(schema.properties)) {
+    throw new SpecIntegrityError("spec.openRPC.components.schemas.NameInput is missing")
+  }
+  return schema as SchemaNode
+}
+
+/** Checks `value` against `spec.openRPC.components.schemas.NameInput`, walking `type`, `enum`, `required`,
+ * `properties` and `additionalProperties` at each level: a required member missing, an unknown member, or any
+ * member of the wrong type or outside its enum, is a caller error. */
 function assertNameInput(value: unknown): void {
-  const bad = (): never => {
-    throw new TypeError("not a NameInput")
-  }
-  const members = (bag: unknown, required: string[], types: Record<string, "string" | "boolean" | "object">): Bag => {
-    if (!isObject(bag)) return bad()
-    for (const key of required) if (!Object.hasOwn(bag, key)) bad()
-    for (const key of Object.keys(bag)) if (!required.includes(key) && !Object.hasOwn(types, key)) bad()
-    for (const [key, type] of Object.entries(types)) {
-      if (Object.hasOwn(bag, key) && (type === "object" ? !isObject(bag[key]) : typeof bag[key] !== type)) bad()
+  const walk = (node: SchemaNode, at: unknown): void => {
+    const bad = (): never => {
+      throw new TypeError("not a NameInput")
     }
-    return bag
+    if (node.type === "object") {
+      if (!isObject(at)) return bad()
+      const properties = node.properties ?? {}
+      for (const key of node.required ?? []) if (!Object.hasOwn(at, key)) bad()
+      for (const key of Object.keys(at)) {
+        if (!Object.hasOwn(properties, key)) {
+          if (node.additionalProperties === false) bad()
+          continue
+        }
+        walk(properties[key]!, at[key])
+      }
+    } else if (node.type === "string" || node.type === "boolean") {
+      if (typeof at !== node.type) return bad()
+    } else {
+      throw new SpecIntegrityError(`NameInput schema declares a type this reader does not know: ${String(node.type)}`)
+    }
+    if (node.enum !== undefined && !node.enum.includes(at)) bad()
   }
-  const input = members(value, ["use"], { package: "object", folder: "object", subpath: "string" })
-  const use = members(input.use, ["type"], { type: "string", version: "boolean", subpath: "boolean", origin: "boolean" })
-  if (use.type !== "package" && use.type !== "folder") bad()
-  if (Object.hasOwn(input, "package")) {
-    members(input.package, ["ecosystem", "name", "published"], {
-      ecosystem: "string",
-      name: "string",
-      version: "string",
-      published: "boolean",
-    })
-  }
-  if (Object.hasOwn(input, "folder")) members(input.folder, ["name"], { name: "string", origin: "string" })
+  walk(nameInputSchema(), value)
 }
 
 /** Composes the parts of an identifier; a refusal is a returned value, never an exception. An argument

@@ -79,9 +79,17 @@ if (pairsMode && lines.length % 2 !== 0) {
   }
 } else if (nameMode) {
   for (const line of lines) {
+    // Any line that cannot become a NameInput — not JSON, nested past the decoder's limit, not an object,
+    // outside the schema — is the caller's error; only a broken install (a non-TypeError) stops the run.
     let result
     try {
-      result = name(JSON.parse(line))
+      let input: unknown
+      try {
+        input = JSON.parse(line)
+      } catch {
+        throw new TypeError("not a NameInput")
+      }
+      result = name(input as Parameters<typeof name>[0])
     } catch (error) {
       if (!(error instanceof TypeError) || !error.message.startsWith("not a NameInput")) throw error
       failures += 1

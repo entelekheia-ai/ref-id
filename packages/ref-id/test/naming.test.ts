@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process"
 import { test } from "node:test"
 import { describe, loadSpec, name } from "../src/index.ts"
 import type { Description, NameInput } from "../src/index.ts"
+import { installSpecSource } from "../src/spec.ts"
 
 interface NameVector {
   name: string
@@ -79,6 +80,18 @@ test("name: an argument outside the NameInput schema throws, never refuses", () 
     { package: { ecosystem: "npm", name: "x", published: true, extra: 1 }, use: { type: "package" } },
     { folder: { name: "x" }, use: { type: "folder", extra: true } },
     { folder: { name: "x" }, use: { type: "other" } },
+    { package: { ecosystem: "npm", name: ["x"], published: true }, use: { type: "package" } },
+    { package: { ecosystem: 1, name: "x", published: true }, use: { type: "package" } },
+    { package: { ecosystem: "npm", name: "x", version: 1, published: true }, use: { type: "package" } },
+    { package: { ecosystem: "npm", name: "x", published: true }, use: { type: "package", version: "yes" } },
+    { package: { ecosystem: "npm", name: "x", published: true }, use: { type: "package", subpath: 1 } },
+    { package: { ecosystem: "npm", name: "x", published: true }, use: { type: "package", origin: "yes" } },
+    { package: { ecosystem: "npm", name: "x", published: true }, use: { type: 1 } },
+    { package: { ecosystem: "npm", name: "x", published: true }, use: 1 },
+    { package: "x", use: { type: "package" } },
+    { folder: "x", use: { type: "folder" } },
+    { folder: { name: "x", origin: 1 }, use: { type: "folder" } },
+    { folder: { name: "x" }, subpath: 1, use: { type: "folder" } },
   ]
   for (const input of outside) {
     assert.throws(
@@ -103,4 +116,32 @@ test("parse-lines --name: a line outside the schema prints the threw line, goes 
   assert.equal(out[0], '{"threw":"not a NameInput"}')
   assert.match(out[1]!, /^\{"observations":\[\],"parts":/)
   assert.equal(run.status, 1)
+})
+
+test("parse-lines --name: a line that is not JSON, not an object or nested too deep prints the threw line and goes on", () => {
+  const lines = ["not json", "null", "[]", "[".repeat(200000), JSON.stringify({ folder: { name: "docs" }, use: { type: "folder" } })]
+  const run = spawnSync(process.execPath, ["--experimental-strip-types", "parse-lines.ts", "--name"], {
+    input: lines.join("\n") + "\n",
+    encoding: "utf8",
+    cwd: new URL("..", import.meta.url),
+    maxBuffer: 1 << 26,
+  })
+  const out = run.stdout.trim().split("\n")
+  assert.deepEqual(out.slice(0, 4), Array(4).fill('{"threw":"not a NameInput"}'))
+  assert.match(out[4]!, /^\{"observations":\[\],"parts":/)
+  assert.equal(run.status, 1)
+})
+
+test("name: a spec without the NameInput schema is a broken install, not a caller error", () => {
+  const real = loadSpec()
+  const broken = { ...real, openRPC: { ...(real as unknown as { openRPC: object }).openRPC, components: { schemas: {} } } }
+  installSpecSource(() => broken as unknown as typeof real)
+  try {
+    assert.throws(
+      () => name({ folder: { name: "x" }, use: { type: "folder" } }),
+      (error) => !(error instanceof TypeError) && error instanceof Error,
+    )
+  } finally {
+    installSpecSource(() => real)
+  }
 })
