@@ -16,7 +16,7 @@ vibe-ops-template: task@3
 
 | Field | Value |
 |---|---|
-| Status | In Progress |
+| Status | Done |
 | Created | 2026-12-17 |
 | Author | Danilo Borges |
 | Issue | pending |
@@ -76,11 +76,18 @@ golden value to make item 2 pass is not allowed; a mismatch is reported.
 
 ## Implementation order
 
-- [ ] P0 — golden outputs (stop, report, caller commits)
-- [ ] P0 — switch to `name()`
-- [ ] P1 — SKILL.md table
+- [x] P0 — golden outputs (stop, report, caller commits)
+- [x] P0 — switch to `name()`
+- [x] P1 — SKILL.md table
 
 ## Surprises & Discoveries
+
+- Ruling: any `name()` refusal in the folder branch maps to `corpus-name-unusable`; in the package branch to
+  `build-refused` with `because: "name() refused: <code>"`. — the golden outputs are unchanged — cost if
+  wrong: the evidence omits the refusal code.
+- Ruling: the `--corpus` branch keeps `corpus.locator` as is; it assembles nothing.
+- Observation: the old `folderCorpus` tested `parse()`, `name()` tests `build()`; 41 golden tests show no
+  difference, and no probe covered a locator where the two verdicts differ.
 
 ## Closure
 

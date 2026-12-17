@@ -11,6 +11,8 @@ import { devNull, homedir, tmpdir } from "node:os"
 import { basename, dirname, join, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
+import type { BuildParts, NameResult } from "../../../../packages/ref-id/src/types.ts"
+
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, "../../../..")
 
@@ -191,7 +193,9 @@ function publishedAs(corpus: Corpus, target: string): { version: string; path: s
 }
 
 /**
- * The corpus name a `folder` locator carries, for a file the package manager does not ship.
+ * The parts a `folder` locator is named into, composed by the library's `name()` from the facts this script
+ * gathered: the corpus name, where the locator's path is measured from (`subpath`) and, when it is on, the
+ * normalised `origin`. A refusal of `name()` is the declared name not fitting a corpus (`corpus-name-unusable`).
  *
  * **`name` is the declared corpus name and `root` is where the locator's path is measured from** — the
  * two must come from the same source (ADR-0006's ordering: the git repository, or the manifest that
@@ -204,11 +208,15 @@ function publishedAs(corpus: Corpus, target: string): { version: string; path: s
  * wants the bytes has to find `xpto` for itself — the same way a reader of `ref:pkg:npm/x@1.0.0` has
  * to reach a registry. The identifier names; resolving is the reader's half.
  */
-function folderCorpus(target: string, root: string, name: string): { locator: string } | Refusal {
+function folderParts(target: string, root: string, name: string, origin?: string): { parts: BuildParts } | Refusal {
   const path = relative(root, target)
-  const candidate = `${name}/${path}`
-  return refId.parse(`ref:folder:${candidate}`).status === "ok"
-    ? { locator: candidate }
+  const named: NameResult = refId.name({
+    use: origin ? { type: "folder", subpath: true, origin: true } : { type: "folder", subpath: true },
+    folder: origin ? { name, origin } : { name },
+    subpath: path,
+  })
+  return "parts" in named
+    ? { parts: named.parts }
     : refuse("corpus-name-unusable", "the resolved name does not fit a declared corpus name", {
         root: rel(root),
         triedName: name,
@@ -515,6 +523,8 @@ function mint(args: Map<string, string[]>): never {
   let basisRoot: string | undefined
   let originRaw: string | undefined
   let corpusQualifierPath: string | undefined
+  let folderTarget: string | undefined
+  let folderName: string | undefined
 
   if (path) {
     const spelled = resolve(ROOT, path)
@@ -545,8 +555,21 @@ function mint(args: Map<string, string[]>): never {
     if (!args.has("corpus") && !statSync(target).isDirectory() && !args.get("locator")) {
       const shipped = corpus && publishedAs(corpus, target)
       if (corpus && shipped) {
-        type = "pkg"
-        locator = `${corpus.locator}@${shipped.version}/${shipped.path}`
+        const named: NameResult = refId.name({
+          use: { type: "package", version: true, subpath: true },
+          package: {
+            ecosystem: corpus.locator.slice(0, corpus.locator.indexOf("/")),
+            name: corpus.name,
+            version: shipped.version,
+            published: true,
+          },
+          subpath: shipped.path,
+        })
+        if (!("parts" in named)) {
+          emit(refuse("build-refused", `name() refused: ${named.refusal}`, { type: "pkg", corpus: corpus.locator, path: shipped.path }))
+        }
+        type = named.parts.type
+        locator = named.parts.locator
         nameSource = "claimed"
         nameFrom = "manifest"
       } else {
@@ -562,12 +585,14 @@ function mint(args: Map<string, string[]>): never {
         if ("refusal" in basis) {
           emit(basis)
         }
-        const named = folderCorpus(target, basis.root, basis.name)
+        const named = folderParts(target, basis.root, basis.name)
         if ("refusal" in named) {
           emit(named)
         }
-        type = "folder"
-        locator = named.locator
+        type = named.parts.type
+        locator = named.parts.locator
+        folderTarget = target
+        folderName = basis.name
         nameSource = "claimed"
         nameFrom = basis.nameFrom
         basisRoot = basis.root
@@ -650,18 +675,25 @@ function mint(args: Map<string, string[]>): never {
     // repository already names itself through `origin=`, so `path=` would only repeat that information
     // while adding a machine-local detail (item 4).
     const pathValue = wantPathHint || !originRaw ? pathHintFor(basisRoot) : undefined
+    // The two spellings of the same locator — `origin=` on and off — are two `name()` calls; whatever the
+    // library writes as a qualifier is taken from its parts, and the hints this script derives are added.
+    const qualifiersNamed = (origin?: string): [string, string][] => {
+      const named = folderParts(folderTarget!, basisRoot!, folderName!, origin)
+      if ("refusal" in named) emit(named)
+      return named.parts.qualifiers ?? []
+    }
 
     if (originValue) {
       const visibility = checkVisibility(originValue, offline)
       report.visibility = visibility.visibility
       report.visibilityBy = visibility.visibilityBy
       if (visibility.visibility === "public") {
-        qualifiers.push(...shared, ["origin", originValue])
+        qualifiers.push(...shared, ...qualifiersNamed(originValue))
         if (pathValue) qualifiers.push(["path", pathValue])
       } else {
-        const privateQualifiers: [string, string][] = [...shared, ["origin", originValue]]
+        const privateQualifiers: [string, string][] = [...shared, ...qualifiersNamed(originValue)]
         if (pathValue) privateQualifiers.push(["path", pathValue])
-        const publicQualifiers: [string, string][] = [...shared]
+        const publicQualifiers: [string, string][] = [...shared, ...qualifiersNamed()]
         const buildVariant = (variantQualifiers: [string, string][]) => {
           try {
             const identifier = refId.build({ type, locator, fragment, qualifiers: [...qualifiers, ...variantQualifiers] })
