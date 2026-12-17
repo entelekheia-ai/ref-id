@@ -107,6 +107,23 @@ surface file to make the gate pass is not.
 
 `python/tests/test_surface.py` is generated and already expects `ref_id.name: Callable[[ref_id.NameInput], ref_id.NameResult]` and `ref_id.describe: Callable[[str], ref_id.Description | None]`, each taking one parameter. `NameResult` is a type alias over the union of `Named` and `Refusal`. This port's commit carries Track 1's specification commit with it: the commit hook runs this suite, which stays red until this track lands.
 
+## Follow-up after review (decided; implement as written)
+
+The specification gained three `name` vectors for empty data (commit 996b605); your suite must run them
+green. Common to every port:
+
+- An argument outside the `NameInput` schema — a required member missing, or any member of the wrong type
+  (strings must be strings, `published` and the flags must be booleans; `1` or `"true"` are not) — is a
+  caller error, never a refusal and never a guess. The `--name` line protocol prints
+  `{"threw":"not a NameInput"}` for such a line, keeps going, and exits 1 at the end of the run, as the parse
+  mode does for its own `threw` lines.
+- Python: `naming.py` binds codes by list position (`refusals[0..3]`, `observations[0..2]`, lines 63, 70,
+  72, 90, 93-95). Key each condition by its code string, as the TypeScript reference does, and add a test
+  asserting the set of codes the module emits equals the codes in `naming.refusals` and
+  `naming.observations`. `NameInput.from_json` raises `ValueError("not a NameInput: …")` for a missing or
+  wrongly typed member (today: `KeyError`/`TypeError`, or silent acceptance of `"yes"`); `tools/parse_lines.py`
+  catches it and prints the threw line instead of stopping the run.
+
 ## Implementation order
 
 - [ ] P0 — types and `name()`

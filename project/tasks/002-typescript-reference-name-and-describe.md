@@ -107,6 +107,22 @@ surface file to make the gate pass is not.
 
 Both builds (Node and browser) share the module; nothing Node-only may enter it. `surface.generated.ts` already imports `name`, `describe`, `NameInput`, `Named`, `Refusal`, `NameResult`, `Description` from `../src/index.ts`. The TypeScript runner detects a group by matching `spec.vectors.<group>` in its test files (`packages/ref-id/test/surface.test.ts:29-44`), so the new test must reference `spec.vectors.name` and `spec.vectors.describe`. `NameResult` is a union `Named | Refusal`.
 
+## Follow-up after review (decided; implement as written)
+
+The specification gained three `name` vectors for empty data (commit 996b605); your suite must run them
+green. Common to every port:
+
+- An argument outside the `NameInput` schema — a required member missing, or any member of the wrong type
+  (strings must be strings, `published` and the flags must be booleans; `1` or `"true"` are not) — is a
+  caller error, never a refusal and never a guess. The `--name` line protocol prints
+  `{"threw":"not a NameInput"}` for such a line, keeps going, and exits 1 at the end of the run, as the parse
+  mode does for its own `threw` lines.
+- TypeScript: `name()` receives unvalidated values at run time. Before step 1, check the argument against
+  the schema and throw a `TypeError` whose message starts `not a NameInput` for anything outside it
+  (`packages/ref-id/src/naming.ts:56,60` today turn a missing name into the locator `undefined`). Add tests:
+  `{"folder":{},"use":{"type":"folder"}}`, `{"folder":{"name":null},...}`, a package without `name`, a flag
+  `"yes"`, all throwing; and the `--name` threw line.
+
 ## Implementation order
 
 - [ ] P0 — types and `name()`

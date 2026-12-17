@@ -107,6 +107,22 @@ surface file to make the gate pass is not.
 
 `Sources/RefIdConformance/Surface.generated.swift` is generated and already binds `let _: (NameInput) -> NameResult = name(_:)` and `let _: (String) -> Description? = describe(_:)`. `NameResult` is an enum (or a `Result<Named, Refusal>` typealias) — the generated binding only needs the name to exist. Swift has no purl library; `describe` needs none, since it returns substrings.
 
+## Follow-up after review (decided; implement as written)
+
+The specification gained three `name` vectors for empty data (commit 996b605); your suite must run them
+green. Common to every port:
+
+- An argument outside the `NameInput` schema — a required member missing, or any member of the wrong type
+  (strings must be strings, `published` and the flags must be booleans; `1` or `"true"` are not) — is a
+  caller error, never a refusal and never a guess. The `--name` line protocol prints
+  `{"threw":"not a NameInput"}` for such a line, keeps going, and exits 1 at the end of the run, as the parse
+  mode does for its own `threw` lines.
+- Swift: `name()` (`Sources/RefId/Naming.swift:41`) and `describe()` (:110) stop with
+  `preconditionFailure` when the embedded specification does not load, instead of returning
+  `.refused("out-of-format")` / `nil`. The conformance runner's JSON reader refuses a missing required
+  member and any non-boolean flag (today it defaults them, and reads `1` as `true`). The `--name` threw line
+  makes the run exit 1 at the end.
+
 ## Implementation order
 
 - [ ] P0 — types and `name()`

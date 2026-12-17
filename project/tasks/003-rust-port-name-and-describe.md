@@ -107,6 +107,21 @@ surface file to make the gate pass is not.
 
 `crates/ref-id/tests/surface.rs` is generated and already binds `fn(&ref_id::NameInput) -> ref_id::NameResult = ref_id::name` and `fn(&str) -> Option<ref_id::Description> = ref_id::describe`; define `pub type NameResult = Result<Named, Refusal>`. Optional fields are `Option<String>`; the flags are `bool` with `#[serde(default)]` where the crate uses serde.
 
+## Follow-up after review (decided; implement as written)
+
+The specification gained three `name` vectors for empty data (commit 996b605); your suite must run them
+green. Common to every port:
+
+- An argument outside the `NameInput` schema — a required member missing, or any member of the wrong type
+  (strings must be strings, `published` and the flags must be booleans; `1` or `"true"` are not) — is a
+  caller error, never a refusal and never a guess. The `--name` line protocol prints
+  `{"threw":"not a NameInput"}` for such a line, keeps going, and exits 1 at the end of the run, as the parse
+  mode does for its own `threw` lines.
+- Rust: `NameInput::from_json` (`crates/ref-id/src/types.rs:233-253`) returns `None` for a missing or
+  wrongly typed member instead of filling a default (a missing `published` became `false`). Add tests for
+  missing `published`, `"published":"false"`, and a flag `1`. The `--name` threw line must make the example
+  exit 1 at the end.
+
 ## Implementation order
 
 - [ ] P0 — types and `name()`
