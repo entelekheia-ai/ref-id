@@ -73,6 +73,12 @@ test("name: an argument outside the NameInput schema throws, never refuses", () 
     { package: { ecosystem: "npm", name: "x", published: "true" }, use: { type: "package" } },
     { folder: { name: "x" } },
     null,
+    [],
+    { folder: { name: "x" }, use: { type: "folder" }, extra: 1 },
+    { folder: { name: "x", extra: 1 }, use: { type: "folder" } },
+    { package: { ecosystem: "npm", name: "x", published: true, extra: 1 }, use: { type: "package" } },
+    { folder: { name: "x" }, use: { type: "folder", extra: true } },
+    { folder: { name: "x" }, use: { type: "other" } },
   ]
   for (const input of outside) {
     assert.throws(

@@ -24,21 +24,22 @@ function datum(value: unknown): string | undefined {
 
 const isObject = (value: unknown): value is Bag => typeof value === "object" && value !== null && !Array.isArray(value)
 
-/** Checks `value` against `spec.openRPC.components.schemas.NameInput`'s shape: a required member missing, or
- * any member of the wrong type, is a caller error. */
+/** Checks `value` against `spec.openRPC.components.schemas.NameInput`'s shape: a required member missing, an unknown
+ * member, or any member of the wrong type, is a caller error. */
 function assertNameInput(value: unknown): void {
   const bad = (): never => {
     throw new TypeError("not a NameInput")
   }
-  const members = (bag: unknown, required: string[], types: Record<string, "string" | "boolean">): Bag => {
+  const members = (bag: unknown, required: string[], types: Record<string, "string" | "boolean" | "object">): Bag => {
     if (!isObject(bag)) return bad()
     for (const key of required) if (!Object.hasOwn(bag, key)) bad()
+    for (const key of Object.keys(bag)) if (!required.includes(key) && !Object.hasOwn(types, key)) bad()
     for (const [key, type] of Object.entries(types)) {
-      if (Object.hasOwn(bag, key) && typeof bag[key] !== type) bad()
+      if (Object.hasOwn(bag, key) && (type === "object" ? !isObject(bag[key]) : typeof bag[key] !== type)) bad()
     }
     return bag
   }
-  const input = members(value, ["use"], { subpath: "string" })
+  const input = members(value, ["use"], { package: "object", folder: "object", subpath: "string" })
   const use = members(input.use, ["type"], { type: "string", version: "boolean", subpath: "boolean", origin: "boolean" })
   if (use.type !== "package" && use.type !== "folder") bad()
   if (Object.hasOwn(input, "package")) {

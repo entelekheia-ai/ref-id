@@ -123,6 +123,13 @@ green. Common to every port:
   `{"folder":{},"use":{"type":"folder"}}`, `{"folder":{"name":null},...}`, a package without `name`, a flag
   `"yes"`, all throwing; and the `--name` threw line.
 
+## Follow-up 2 (decided; the differential's outside-schema pass is the gate)
+
+The `NameInput` schema is applied whole: an unknown member at any level (top, `package`, `folder`, `use`),
+and `use.type` outside `["package","folder"]`, are `not a NameInput` exactly like a missing member. A line
+that is not a JSON object (`null`, `[]`) is also `{"threw":"not a NameInput"}`. Check:
+`npm run test:differential` reports 0 disagreements on the `outside-schema` line for your row.
+
 ## Implementation order
 
 - [ ] P0 — types and `name()`
