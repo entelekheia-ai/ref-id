@@ -154,6 +154,18 @@ Add two modes to this port's line-protocol entry point, beside `--pairs`:
   it today.
 - Deferred minor: `pkg` admits NUL and U+202E in a subpath, which `describe` returns verbatim; predates the
   plan.
+- Ruling (Track 6, main loop): the differential gains a naming pass — `describe` over the identifier corpus,
+  `name` over every name vector plus 4000 seeded combinations of valid and hostile field values, and 26 lines
+  outside the `NameInput` schema that every port must answer `{"threw":"not a NameInput"}` with exit 1. —
+  the first run of that pass found the out-of-schema class split four ways, which no vector names.
+- Ruling: the purl-validity exemption carries into the naming pass: a `describe` difference on an input
+  whose parse verdict is already a known edge, and a package `name` answering `out-of-format` in one port
+  and parts in another, are counted as known edges, never for the browser build. — cost if wrong: a real
+  naming divergence hidden under a purl edge; 315 such edges on the first green run.
+- Ruling: the `NameInput` schema is applied whole in every port (unknown members and `use.type` outside the
+  enum are caller errors), read from the spec's schema rather than restated. — the differential is its gate.
+- Deferred minor: `cargo fmt` reformats 21 files on HEAD; the crate is not rustfmt-clean, so a port brief
+  must not run it.
 
 ## Closure
 

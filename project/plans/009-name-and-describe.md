@@ -231,7 +231,7 @@ The caller reruns each gate and compares counts with the report.
   `ref-id-port-implementer`. Acceptance: `uv run pytest`, `mypy --strict`, `ruff` green.
 - [x] **Track 5 — Swift port.** Task: [005](../tasks/005-swift-port-name-and-describe.md). `Sources/RefId/`, the conformance runner and its `--parse` modes.
   `ref-id-port-implementer`. Acceptance: `swift run ref-id-conformance` green.
-- [ ] **Track 6 — Agreement.** New `name()` and `describe` modes in `differential.mjs`, fed by a generated
+- [x] **Track 6 — Agreement.** New `name()` and `describe` modes in `differential.mjs`, fed by a generated
   facts corpus beyond the vectors; the known purl-validity exemption, today keyed on inputs starting
   `ref:pkg:` (`differential.mjs:126-135`), is extended to the `name()` mode's package refusals, still
   excluding the browser build. Run `npm run test:differential` over five implementations; run the
