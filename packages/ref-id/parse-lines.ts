@@ -25,15 +25,21 @@
 // carries one canonical-JSON line per pair: `covers`, `coversReversed` (`covers(b, a)`), `samePackage`,
 // `sameIdentifier`, `relate` (the full result, or `null`) and `verdict` (the same). Two lines rather than one line with a
 // separator, because the grammar admits a tab inside a locator.
+//
+// `--name` and `--describe` (Plan-009) carry the two naming functions. `--name` reads one `NameInput` as
+// JSON text per line and prints the `NameResult` as canonical JSON; `--describe` reads one identifier per
+// line (escaped like `--parse`) and prints the `Description`, or `null`.
 
 const withCanonical = process.argv.includes("--canonical")
 const asBrowser = process.argv.includes("--browser")
 const pairsMode = process.argv.includes("--pairs")
+const nameMode = process.argv.includes("--name")
+const describeMode = process.argv.includes("--describe")
 
 // Dynamic, because the two entry points are the thing under test and a static import would pull both
 // module graphs into this process — including the Node one, whose filesystem loader is precisely what
 // the browser build does not have.
-const { canonicalise, covers, parse, relate, samePackage, sameIdentifier, serialise, verdict } = asBrowser
+const { canonicalise, covers, describe, name, parse, relate, samePackage, sameIdentifier, serialise, verdict } = asBrowser
   ? await import("./src/index.browser.ts")
   : await import("./src/index.ts")
 
@@ -71,6 +77,10 @@ if (pairsMode && lines.length % 2 !== 0) {
       }),
     )
   }
+} else if (nameMode) {
+  for (const line of lines) console.log(canonicalise(name(JSON.parse(line))))
+} else if (describeMode) {
+  for (const line of lines) console.log(canonicalise(describe(unescape(line))))
 } else {
   runParse()
 }

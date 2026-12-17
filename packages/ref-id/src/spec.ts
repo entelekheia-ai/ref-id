@@ -86,6 +86,12 @@ export interface RefIdSpec {
     invariant: string
     onFailure: string
   }
+  naming: {
+    blocks: Record<string, { type: string; fields: Record<string, string>; flags: string[] }>
+    flags: Record<string, string>
+    refusals: { code: string }[]
+    observations: { code: string }[]
+  }
   vectors: {
     parse: unknown[]
     roundtrip: string[]
