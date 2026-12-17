@@ -122,6 +122,18 @@ func jsonBool(_ value: Any?) -> Bool? {
     #endif
 }
 
+/// `use.type`'s enum, read from the embedded spec's `NameInput` schema (never written here).
+let nameUseTypes: Set<String> = {
+    guard let urls = try? embeddedSpecURLs(), let data = try? Data(contentsOf: urls.json),
+          let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let schemas = ((root["openRPC"] as? [String: Any])?["components"] as? [String: Any])?["schemas"] as? [String: Any],
+          let input = schemas["NameInput"] as? [String: Any],
+          let use = (input["properties"] as? [String: Any])?["use"] as? [String: Any],
+          let type = (use["properties"] as? [String: Any])?["type"] as? [String: Any],
+          let values = type["enum"] as? [String] else { return [] }
+    return Set(values)
+}()
+
 /// Reads a `NameInput` strictly (`NameInput` in the OpenRPC schemas): a required member missing, an unknown
 /// member, or a member of the wrong type is `nil`, a caller error and never a refusal.
 func nameInputFromJSON(_ json: [String: Any]) -> NameInput? {
@@ -147,7 +159,7 @@ func nameInputFromJSON(_ json: [String: Any]) -> NameInput? {
     }
     if let s = json["subpath"], !(s is String) { return nil }
     guard let rawUse = object("use", json, allowed: ["type", "version", "subpath", "origin"]), let u = rawUse,
-          let type = u["type"] as? String else { return nil }
+          let type = u["type"] as? String, nameUseTypes.contains(type) else { return nil }
     var flags: [String: Bool] = [:]
     for key in ["version", "subpath", "origin"] {
         guard let raw = u[key] else { continue }
@@ -210,7 +222,7 @@ if CommandLine.arguments.contains("--name") {
     var threw = false
     while let line = readLine(strippingNewline: true) {
         guard let data = line.data(using: .utf8), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            print("{\"threw\":\"not a JSON object\"}")
+            print("{\"threw\":\"not a NameInput\"}")
             threw = true
             continue
         }
