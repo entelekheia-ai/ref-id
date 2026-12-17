@@ -26,14 +26,15 @@ vibe-ops-template: plan@3
 ## Summary
 
 The rule that decides how a project is named — a published package, or a declared folder — lives today
-only inside the `identify` skill's script, `.agents/skills/identify/scripts/identify.ts`, where it is
+inside the `identify` skill's script, `.agents/skills/identify/scripts/identify.ts`, where it is
 interleaved with disk reads, `git` and `npm pack`. A consumer written in another language cannot reuse
-it without copying it, and a copied rule drifts. This plan moves the rule into the library as two pure
-functions, `locate` and `describe`, declared in `spec/ref-id.json` and implemented in all four
-implementations. `locate` takes facts the caller already gathered plus an explicit choice, and returns
-the pieces `build()` needs, or a refusal. `describe` reads an identifier back into those same facts. No
-function in this plan touches the disk, the network, `git` or a toolchain. The first consumer is a Rust
-program that must name the project it executes and waits for the crate release carrying `locate`.
+it without copying it, and a copied rule drifts. This plan moves the choice-and-assembly half of that
+rule into the library as two pure functions, `locate` and `describe`, declared in `spec/ref-id.json` and
+implemented in all four implementations. `locate` takes facts the caller already gathered plus an
+explicit choice, and returns the pieces `build()` needs, or a refusal. `describe` reads an identifier
+back into those same facts. No function in this plan touches the disk, the network, `git` or a
+toolchain. The first consumer is a Rust program that must name the project it executes and waits for
+the crate release carrying `locate`.
 
 ## Goals
 
@@ -41,9 +42,11 @@ program that must name the project it executes and waits for the crate release c
   observation codes as data and a vector group each, and the surface generators emit them for every port.
 - The TypeScript reference, the Rust crate, the Python package and the Swift package each implement both
   functions and pass every new vector behind their own gate.
-- A round-trip vector group proves that `locate` applied to the facts `describe` returns reproduces the
-  identifier's pieces, in every implementation.
-- The `identify` skill gathers facts and calls `locate`; its own copy of the rule is deleted.
+- Round-trip cases prove that `locate` applied to the facts `describe` returns reproduces the identifier's
+  pieces byte for byte, encoded and scoped names included, in every implementation.
+- The `identify` skill gathers facts and calls `locate`; the functions that duplicate `locate` are deleted
+  from the script (listed in Design), and the minted identifiers match golden outputs recorded before the
+  switch.
 - A changeset ships the new operations in the next release of the npm package, the crate, the Python
   package and the Swift tag.
 
@@ -55,8 +58,8 @@ program that must name the project it executes and waits for the crate release c
   groups that bind them.
 - `locate` and `describe` in `packages/ref-id/`, `crates/ref-id/`, `python/src/ref_id/` and
   `Sources/RefId/`, plus the surface files, the conformance runners and the differential line protocol.
-- The `identify` skill switched to `locate`, with `npm run test:identify` extended to the branches it
-  never exercised (the package branch, `--corpus`).
+- The `identify` skill switched to `locate`, `.agents/skills/identify/SKILL.md` updated with it, and
+  `npm run test:identify` extended to the branches it never exercised (the package branch, `--corpus`).
 - Docs: `docs/reference/`, `docs/how-to/mint-an-identifier.md`, `docs/how-to/identify-a-file.md`.
 
 ### Out of scope
@@ -64,6 +67,9 @@ program that must name the project it executes and waits for the crate release c
 - **Resolution with IO, or verified fact gathering.** Detecting the package and the folder, asking a
   registry whether a version is published, preferring a package over a folder: none of these enter the
   library. They belong to a separate resolver project, to be explored later.
+- **Folder-name derivation.** Choosing the folder name from a `git` remote, an origin or a manifest
+  (`normaliseOrigin`, `rewriteOriginCandidate`, `lastSegmentName`, `locationBasis` in
+  `.agents/skills/identify/scripts/identify.ts:303-490`) is fact gathering and stays in the skill.
 - **Every part `locate` does not decide.** `origin` on a package (the purl already covers hosted
   sources), `corpus=`, `state=`, `path=`, `fragment`, `by=` and `when=` are passed by the caller straight
   to the existing `build()`.
@@ -85,18 +91,28 @@ input = {
 output = { parts, observations } | { refusal }
 ```
 
+`published` is a fact the caller asserts: the file is shipped in the package as released. The library
+never verifies it; the `identify` skill derives it today from `npm pack --dry-run` listing the file
+(`identify.ts:180-191`).
+
 `parts` has the shape of `BuildParts` (`packages/ref-id/src/types.ts:86-94`): `type`, `locator`, and
-`qualifiers` holding `origin` only when `use.origin` is on. The caller adds everything else and calls
-`build()` itself: `const loc = locate(...)` then `build({ ...loc.parts, qualifiers: [...] })`. Composing
+`qualifiers` holding `origin` only when `use.origin` is on. The locator is the concatenation of the
+supplied strings, without encoding or decoding. The caller adds everything else and calls `build()`
+itself: `const loc = locate(...)` then `build({ ...loc.parts, qualifiers: [...] })`. Composing
 `build(locate(...))` directly is the misuse this split exists to prevent, because it drops the parts
-`locate` deliberately leaves to the caller.
+`locate` deliberately leaves to the caller. The skill's private and public variants are two `locate`
+calls, one with `use.origin` on and one with it off.
 
 A refusal is a returned value, never an exception; in Rust it is a `Result`. The four refusals are:
 `use.type` names a block the input did not supply; a `use` flag is on and its datum is missing; a
 `subpath` is asked for on a package without a version (the specification routes that case through the
-folder); a name outside the format of its locator type. Observations never block. Their stable codes are
-`package-unpublished`, `package-declared` (the folder was chosen while a package was supplied) and
-`folder-without-origin` (an origin was supplied, the flag is off).
+folder); a value outside the format of its type. The fourth refusal checks the **assembled** locator
+against its locator type's pattern, and the origin against the `origin-url` form — never the name
+alone. `build()` validates the assembled locator and the origin, so a check on the name alone would let
+`locate` return parts `build()` throws on (`x/my file.md` as a folder locator, and
+`git@github.com:a/b.git` as an origin, are both refused by `build()`). Observations never block. Their
+stable codes are `package-unpublished`, `package-declared` (the folder was chosen while a package was
+supplied) and `folder-without-origin` (an origin was supplied, the flag is off).
 
 ```mermaid
 flowchart TD
@@ -107,16 +123,17 @@ flowchart TD
   F -- yes --> T{use.type}
   T -- package --> S{subpath asked and no version?}
   S -- yes --> R3[refusal: subpath needs a version]
-  S -- no --> N1{name fits the package format?}
-  T -- folder --> N2{name fits declared-corpus-name?}
-  N1 -- no --> R4[refusal: name out of format]
-  N2 -- no --> R4
-  N1 -- yes --> P[parts + observations]
-  N2 -- yes --> P
+  S -- no --> A[assemble locator and origin]
+  T -- folder --> A
+  A --> N{locator fits its type, origin fits origin-url?}
+  N -- no --> R4[refusal: value out of format]
+  N -- yes --> P[parts + observations]
 ```
 
 The order of the checks in that diagram is part of the contract: one input that breaks two rules returns
-the first refusal, and the vectors pin which one.
+the first refusal, and the vectors pin which one. Track 1 settles, with a vector each, the combinations
+the diagram leaves open: `use.version` with a folder, `use.origin` with a package, whether refusal 3
+reads `package.version` or `use.version`, and how the top-level `subpath` datum relates to `use.subpath`.
 
 ### `describe` — the pure inverse
 
@@ -125,14 +142,17 @@ the first refusal, and the vectors pin which one.
 `published`, because the string does not hold it. An absent field is absent in each language's idiom
 (`undefined` with the key omitted, `None`, `nil`), never an empty string.
 
-`describe` is the first public operation that decomposes a locator. Today no `ParseResult` exposes the
-purl ecosystem, name or version, the folder name or the subpath (`packages/ref-id/src/types.ts:17-37`);
-the subpath split exists only inside the TypeScript validator (`packages/ref-id/src/validators.ts:52-59`)
-and the version split is a private copy in `packages/ref-id/src/relations.ts:30-39`. Each port therefore
-needs a seam that returns the delegated purl library's fields: `packageurl-js` and `packageurl-python`
-expose them; the Rust `packageurl` 0.7.0 accessors are unverified; Swift has only its private parser
-(`Sources/RefId/Validators.swift:159`), whose namespace is `[String]`. A field where the four purl
-readers disagree goes to `docs/reference/implementation-differences.md`.
+`describe` returns **verbatim substrings** of the locator, split by the specification's own `versionTail`
+rule — the split `packages/ref-id/src/relations.ts:30-39` and `packages/ref-id/src/validators.ts:52-59`
+already perform privately. It never reads fields from a purl library. A purl reader returns decoded
+fields, and two identifiers that differ only in encoding are distinct identifiers: `ref:pkg:npm/x@1.0.0+b`
+and `ref:pkg:npm/x@1.0.0%2Bb` share a purl canonical form yet compare `sameIdentifier: false`, and
+`npm/@entelekheia/ref-id` against `npm/%40entelekheia/ref-id` compares `samePackage: false`. A decoded
+`describe` would make `locate(describe(id))` produce a different identifier. Taking substrings also
+removes any need for a per-port purl seam, which the Swift port, with only a private parser
+(`Sources/RefId/Validators.swift:159-162`), could not offer on equal terms. How a purl namespace is spelled
+inside `name` is an open question below; the round-trip cases pin the answer with encoded and scoped
+names.
 
 ### Where the rule is held
 
@@ -140,30 +160,51 @@ The data comes first, the code follows, as for every change to the scheme. The r
 codes become tables in `spec/ref-id.json`; today the specification has only `statuses`
 (ok, malformed, uncovered, unsupported) and the error table `components.errors` (`spec/ref-id.json:1346`),
 neither of which fits a returned refusal. Two `openRPC` methods declare the operations with `x-rule` and
-`x-vectors`, following `build` (`spec/ref-id.json:553-589`). Three vector groups bind them: one for
-`locate`, one for `describe`, and one round trip. The existing `roundtrip` group belongs to `serialise`,
-so the new one takes a distinct name. In the round-trip group, the helper that derives `use` flags from
-the presence of `describe`'s fields lives only in the test code of each runner; it is never a public
-function.
+`x-vectors`, following `build` (`spec/ref-id.json:552-577`).
 
-Every runner hardcodes the groups it executes and refuses any other (Rust `conformance.rs:43-50`, Python
-`test_conformance.py:21-38`, Swift `main.swift:152-157`, TypeScript `surface.test.ts:29-44`), so the
-spec track breaks every runner until the port tracks land — that is the intended forcing function. Each
-surface generator maps schemas through a fixed table and throws on an unknown one
-(`scripts/gen-surface-ts.mjs:49-74`, `-rust.mjs:65-87`, `-swift.mjs:62-70`, `-python.mjs:40-61`), so the
-new input and result schemas need entries there. A method declared with no `errors` gives a non-throwing
-signature in Rust and Swift (`gen-surface-rust.mjs:109`, `gen-surface-swift.mjs:117`), which matches a
-refusal returned as a value; the Rust `Result` then comes from the declared result type, and the spec
-track settles how the generator spells it. The differential (`npm run test:differential`) gains a
-`locate` and a `describe` mode in all five line-protocol entry points.
+`x-vectors` names exactly one group per method, and the `openrpc-valid` gate fails any group no method
+claims (`.vibe-ops/gate-openrpc-valid/index.mjs:185-191`). So the specification gains **two** groups, one
+per method, and the round-trip cases live inside the `describe` group as a case kind: each such case
+carries an identifier, and the runner checks that `locate` over the facts `describe` returns reproduces
+its parts. The helper that derives `use` flags from the presence of `describe`'s fields lives only in
+each runner's test code; it is never a public function. Group names are JavaScript identifiers, because
+the TypeScript surface check finds a group by matching `spec.vectors.<group>` in the test files
+(`packages/ref-id/test/surface.test.ts:35-38`). `describe` of a malformed string, an uncovered type or a
+type that is neither `pkg` nor the folder type gets a declared result and vectors in Track 1; throwing
+would require declaring `errors`, which turns the Rust and Swift signatures into throwing ones.
+
+The Rust, Python and Swift runners hardcode the groups they execute and refuse any other (Rust
+`conformance.rs:44-50`, Python `test_conformance.py:21-38`, Swift `main.swift:152-157`); the TypeScript
+check reads its test files instead (`surface.test.ts:29-44`). The result of each operation is one named
+`$ref` schema. The TypeScript, Rust and Python generators pass a named `$ref` through as a type name
+(`scripts/gen-surface-ts.mjs:50-54`, `gen-surface-rust.mjs:68`, `gen-surface-python.mjs:42`); each port
+defines that name — in Rust as `pub type <Name> = Result<…>`, in Python as an alias over its union.
+Only the Swift generator rejects an unknown `$ref`, so its `REF_TYPE` table (`gen-surface-swift.mjs:62-70`)
+gains the new names. A non-nullable `oneOf` result makes the Rust and Python generators exit with an
+error, which is why the result stays a single named schema. The methods declare no `errors`, so the
+Rust and Swift signatures do not throw.
+
+### Landing order
+
+Regenerating the surface files in Track 1 binds functions that do not exist yet: `crates/ref-id/tests/surface.rs`,
+`Sources/RefIdConformance/Surface.generated.swift`, `python/tests/test_surface.py` and the TypeScript
+`surface.generated.ts` all reference `locate` and `describe`. The `python-conformance` gate runs pytest
+at every commit through `.githooks/pre-commit`. So Tracks 1–5 land on one branch and merge together;
+Track 1's commit is accepted on the gates it owns, and the port suites are expected red until their
+tracks land. Intermediate commits on that branch pass the pre-commit hook only with all four ports green,
+so Track 1 is committed together with the first port that satisfies the Python gate, or the branch
+commits Track 1 with the Python port stubbed. Track 1 decides which and writes it in the Decision Log.
 
 ### The `identify` skill
 
 `mint` (`.agents/skills/identify/scripts/identify.ts:494-710`) keeps its fact gathering — manifest
-lookup, `npm pack --dry-run`, `git` remote and visibility — and hands the facts to `locate` instead of
-deciding inline. Its refusal codes that concern IO (`no-such-path`, `manifest-not-purl-mappable`,
-`no-corpus`) stay in the skill; the ones that concern the rule map onto `locate`'s refusals. The script
-imports only Node builtins today, so this track adds the dependency edge on `@entelekheia/ref-id`.
+lookup, `npm pack --dry-run`, `git` remote and visibility, and folder-name derivation
+(`identify.ts:303-490`). The assembly at `identify.ts:545-575` and `folderCorpus` are deleted and
+replaced by a call to `locate`. The script already loads the library through
+`packages/ref-id/src/index.ts` (`identify.ts:26-27`), so no new dependency edge appears. Its refusal
+codes that concern IO (`no-such-path`, `manifest-not-purl-mappable`, `no-corpus`) stay in the skill; the
+ones that concern the rule map onto `locate`'s refusals, and the Step 3 refusal table of
+`.agents/skills/identify/SKILL.md` changes with that mapping.
 
 ## Tracks
 
@@ -172,11 +213,13 @@ run, briefed with the track's task dossier; every track is reviewed by `ref-id-r
 The caller reruns each gate and compares counts with the report.
 
 - [ ] **Track 1 — The specification.** Add the two `openRPC` methods, the refusal and observation code
-  tables, the input and result schemas, and the three vector groups to `spec/ref-id.json`; reseal with
-  `node scripts/seal-spec.mjs`; extend the four surface generators' schema tables and regenerate. Main
-  loop, because the code names and the check order are judgements this plan owns. Acceptance: the
-  `.vibe-ops/` gates (seal, `openrpc-valid`, `surface-generated`) pass, and each port's runner fails by
-  naming the new groups it does not run.
+  tables, the input and result schemas, and the two vector groups (the `describe` group carrying the
+  round-trip cases) to `spec/ref-id.json`; settle the open branches of the decision tree and `describe`
+  on non-`pkg`/non-folder input with vectors; reseal with `node scripts/seal-spec.mjs`; copy the spec into
+  the three embedded copies; extend Swift's `REF_TYPE` and regenerate the four surface files. Main loop,
+  because the code names and the check order are judgements this plan owns. Acceptance: the seal,
+  `openrpc-valid`, `surface-generated` and spec-bytes gates pass; the port suites are expected red, as
+  described in Landing order.
 - [ ] **Track 2 — TypeScript reference.** `locate` and `describe` in `packages/ref-id/src/`, shared by the
   Node and browser builds, plus the `parse-lines.ts` modes. `ref-id-port-implementer`. Acceptance:
   `npm test`, `npm run test:surface`, `npm run build` (browser graph walk) green.
@@ -187,33 +230,41 @@ The caller reruns each gate and compares counts with the report.
   `ref-id-port-implementer`. Acceptance: `uv run pytest`, `mypy --strict`, `ruff` green.
 - [ ] **Track 5 — Swift port.** `Sources/RefId/`, the conformance runner and its `--parse` modes.
   `ref-id-port-implementer`. Acceptance: `swift run ref-id-conformance` green.
-- [ ] **Track 6 — Agreement.** New `locate` and `describe` modes in `differential.mjs`; run
-  `npm run test:differential` over five implementations; run the `verify-hostile-input` skill, since
-  `locate` reads caller input. Main loop. Acceptance: zero disagreements; any purl edge recorded in
+- [ ] **Track 6 — Agreement.** New `locate` and `describe` modes in `differential.mjs`, fed by a generated
+  facts corpus beyond the vectors; the known purl-validity exemption, today keyed on inputs starting
+  `ref:pkg:` (`differential.mjs:126-135`), is extended to the `locate` mode's package refusals, still
+  excluding the browser build. Run `npm run test:differential` over five implementations; run the
+  `verify-hostile-input` skill, since `locate` reads caller input. Main loop. Acceptance: zero
+  disagreements outside the declared exemption; any purl edge recorded in
   `docs/reference/implementation-differences.md`.
-- [ ] **Track 7 — The `identify` skill.** `mint` gathers facts and calls `locate`; extend
-  `npm run test:identify` to the package branch and `--corpus`. `ref-id-port-implementer` (TypeScript).
-  Acceptance: `npm run test:identify` green, with the identifiers the skill mints before and after the
-  switch byte-identical on the existing fixtures.
-- [ ] **Track 8 — Docs and release.** Update `docs/reference/`, `docs/how-to/mint-an-identifier.md` and
-  `docs/how-to/identify-a-file.md`; add the `.changeset/*.md`. Main loop.
+- [ ] **Track 7 — The `identify` skill.** First commit: record golden outputs from the unchanged script
+  — `ref`, `variants.private`, `variants.public`, `nameFrom`, `originOmitted` — over the existing fixtures
+  plus new package-branch and `--corpus` fixtures, asserted by exact equality. Second commit: `mint`
+  calls `locate`, and the deleted functions are those named in Design. `ref-id-port-implementer`
+  (TypeScript). Acceptance: `npm run test:identify` green on the golden outputs, unchanged between the
+  two commits.
+- [ ] **Track 8 — Docs and release.** Update `docs/reference/`, `docs/how-to/mint-an-identifier.md`,
+  `docs/how-to/identify-a-file.md` and the Step 3 table of `.agents/skills/identify/SKILL.md`; add the
+  `.changeset/*.md`. Main loop.
 - [ ] Run `/vibe-ops:close-plan` — retrospective against the goals, the demotion check, the tracking
       issue closed. The plan file itself is kept. Stays unchecked until the plan is actually closed; a
       track list that is otherwise complete but has this box open is not finished.
 
-Tracks 2–5 depend on Track 1 and are independent of each other; they can run in parallel in one worktree
-on disjoint files. Track 6 depends on 2–5; Track 7 on 2; Track 8 on all.
+Tracks 2–5 depend on Track 1 and are independent of each other; they run in parallel in one worktree on
+disjoint files, and Tracks 1–5 merge together. Track 6 depends on 2–5; Track 7 on 2; Track 8 on all.
 
 ## Success criteria
 
-- `vibe-ops check` passes at commit with the new spec, including `spec-sealed`, `openrpc-valid` and
-  `surface-generated`.
+- `vibe-ops check` passes at the merge commit, including the seal, `openrpc-valid`, `surface-generated`,
+  spec-bytes and `python-conformance` gates.
 - `npm test`, `cargo test --workspace`, `uv run pytest` and `swift run ref-id-conformance` each report the
-  three new vector groups as executed, with zero failures.
-- `npm run test:differential` reports no disagreement over the `locate` and `describe` modes.
-- `npm run test:identify` passes, and the identifiers minted for the existing fixtures are unchanged.
-- `grep -n "npm pack\|publishedAs" packages/ crates/ python/src Sources/` finds nothing: no IO entered the
-  library.
+  two new vector groups as executed, round-trip cases included, with zero failures.
+- `npm run test:differential` reports no disagreement over the `locate` and `describe` modes outside the
+  declared purl-validity exemption.
+- `npm run test:identify` passes on golden outputs recorded before the switch.
+- No IO enters the library: an import-level check on the modules holding `locate` and `describe`, in the
+  manner of `check-browser-purity.mjs`, finds no filesystem, process or network import in any of the four
+  implementations, and a decoy module that imports one makes it fail.
 
 ---
 
@@ -245,8 +296,8 @@ on disjoint files. Track 6 depends on 2–5; Track 7 on 2; Track 8 on all.
   Rationale: The identifier string carries no publication state; an empty string would be a false value.
   Date / Author: 2026-12-17 / Danilo Borges (maintainer)
 
-- Decision: Refusal and observation codes enter the specification as data with vectors, plus a round-trip
-  group (`locate(describe(id))` reproduces the parts); the flag-deriving helper exists only in test code.
+- Decision: Refusal and observation codes enter the specification as data with vectors, plus round-trip
+  cases (`locate(describe(id))` reproduces the parts); the flag-deriving helper exists only in test code.
   All four ports implement both functions.
   Rationale: Data first, then code — the scheme's own rule.
   Date / Author: 2026-12-17 / Danilo Borges (maintainer)
@@ -273,6 +324,30 @@ on disjoint files. Track 6 depends on 2–5; Track 7 on 2; Track 8 on all.
   Date / Author: 2026-12-17 / plan author, following the repository's agent conventions; pending the
   maintainer's confirmation
 
+- Decision: The round-trip cases live inside the `describe` vector group as a case kind, not in a third
+  group.
+  Rationale: `x-vectors` names one group per method and the `openrpc-valid` gate fails an unclaimed group
+  (`.vibe-ops/gate-openrpc-valid/index.mjs:185-191`); a third group would need gate and generator changes
+  for no gain.
+  Date / Author: 2026-12-17 / plan author, after review; pending the maintainer's confirmation
+
+- Decision: `describe` returns verbatim substrings split by the specification's `versionTail` rule, and
+  `locate` concatenates without encoding; neither reads a purl library's decoded fields.
+  Rationale: Decoded fields cannot reproduce an encoded identifier, so the round trip would fail on
+  identifiers the scheme treats as distinct.
+  Date / Author: 2026-12-17 / plan author, after review; pending the maintainer's confirmation
+
+- Decision: The fourth refusal checks the assembled locator against its type's pattern and the origin
+  against `origin-url`, so `locate` never returns parts `build()` refuses.
+  Rationale: `build()` validates the assembled locator and the origin; a name-only check let refused parts
+  through.
+  Date / Author: 2026-12-17 / plan author, after review; pending the maintainer's confirmation
+
+- Decision: Tracks 1–5 land on one branch and merge together.
+  Rationale: The regenerated surface files bind functions the ports do not have yet, and the
+  `python-conformance` gate runs pytest at every commit.
+  Date / Author: 2026-12-17 / plan author, after review
+
 ## Outcomes & Retrospective
 
 *Nothing yet — the plan has not started.*
@@ -283,18 +358,20 @@ on disjoint files. Track 6 depends on 2–5; Track 7 on 2; Track 8 on all.
 
 - **Final names.** Is `describe` the right name for the inverse? `locate` also sits next to ADR-0006's
   "location", which means a hint that never enters identity; the reader may conflate the two.
+- **Namespace spelling.** `describe`'s `package` block has no `namespace` field. Does `name` carry the
+  namespace verbatim (`@scope/x`), or does the block gain a `namespace` field? The maintainer's shape
+  omits it; the round trip needs one of the two pinned.
+- **Origin outside `origin-url`.** Does `locate` refuse an origin that is not in the `origin-url` form
+  (`git@…`, mixed case, `.git` suffix), or must the caller normalise it first, as the skill does today?
+  Either way the refusal stays; the question is whether `locate` documents normalisation as the caller's
+  duty.
 - **Idiomatic shape per port.** How each language spells the result: a TypeScript discriminated union,
-  a Rust `Result<Located, Refusal>`, a Python dataclass or tagged union, a Swift enum. Also whether the
-  surface generators can express a returned refusal through the existing `errors` mechanism or need a new
-  schema form.
+  a Rust `Result<Located, Refusal>` behind a type alias, a Python dataclass or tagged union, a Swift enum.
 - **Version bump.** Is the spec change a minor bump of `specVersion` (currently 1.6.0)? By the repository's
   rule, a new operation and new tables are additions, which points to minor; `openRPC.info.version`
   (1.4.0) moves separately and needs its own call.
 - **Changeset.** One changeset for the npm package with the ports following through `sync-versions.sh`,
   and whether its level is minor.
-- **Name of the round-trip group,** since `roundtrip` is taken by `serialise`.
-- **Rust `packageurl` 0.7.0 accessors** — whether they expose the fields `describe` needs, or whether the
-  Rust port needs its own seam.
 
 ## Related
 
