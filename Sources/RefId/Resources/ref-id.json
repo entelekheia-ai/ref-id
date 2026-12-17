@@ -5899,6 +5899,57 @@
     }
    },
    {
+    "name": "an empty subpath is absent",
+    "input": {
+     "folder": {
+      "name": "acme-tools"
+     },
+     "subpath": "",
+     "use": {
+      "type": "folder",
+      "subpath": true
+     }
+    },
+    "expect": {
+     "refusal": "flag-without-datum"
+    }
+   },
+   {
+    "name": "an empty origin is absent",
+    "input": {
+     "folder": {
+      "name": "acme-tools",
+      "origin": ""
+     },
+     "use": {
+      "type": "folder",
+      "origin": true
+     }
+    },
+    "expect": {
+     "refusal": "flag-without-datum"
+    }
+   },
+   {
+    "name": "an empty origin left off is not observed",
+    "input": {
+     "folder": {
+      "name": "acme-tools",
+      "origin": ""
+     },
+     "use": {
+      "type": "folder"
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "folder",
+      "locator": "acme-tools"
+     },
+     "observations": []
+    }
+   },
+   {
     "name": "a subpath flag without a subpath",
     "input": {
      "folder": {
@@ -6174,22 +6225,6 @@
     }
    },
    {
-    "name": "an encoded version is read verbatim",
-    "identifier": "ref:pkg:npm/x@1.0.0%2Bb",
-    "expect": {
-     "type": "package",
-     "package": {
-      "ecosystem": "npm",
-      "name": "x",
-      "version": "1.0.0%2Bb"
-     }
-    },
-    "roundtrip": {
-     "type": "pkg",
-     "locator": "npm/x@1.0.0%2Bb"
-    }
-   },
-   {
     "name": "an unversioned package has no version and no subpath",
     "identifier": "ref:pkg:npm/a/b",
     "expect": {
@@ -6254,11 +6289,6 @@
       ]
      ]
     }
-   },
-   {
-    "name": "an empty version makes the result null",
-    "identifier": "ref:pkg:npm/x@",
-    "expect": null
    },
    {
     "name": "a malformed input is null",

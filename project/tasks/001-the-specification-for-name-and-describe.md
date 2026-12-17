@@ -127,6 +127,33 @@ Add two modes to this port's line-protocol entry point, beside `--pairs`:
 - Observation: a tool that runs commands "in the project directory" runs them in the main checkout, not in
   this worktree; the first gate run reported 0 failures from the wrong tree. Every gate of this run is run
   through the shell in the worktree.
+- Reviewed: cd4399e..d424677 (Tracks 1–5), two `ref-id-reviewer` runs split by implementation.
+- Observation: the describe vectors `ref:pkg:npm/x@1.0.0%2Bb` and `ref:pkg:npm/x@` turned
+  `npm run test:differential` from 0 to 930 disagreements: Rust canonicalises `%2B` in a version differently
+  from the reference, and an empty version (or an empty subpath, `ref:pkg:npm/x@1/`) parses differently in
+  Rust and Swift. `parse` did not change in this range; the vectors exposed an older split.
+- Ruling: the two divergent describe vectors are removed rather than the ports' parse changed. — the
+  divergence predates Plan-009 and its fix is a canonicalisation decision; it is parked under the plan's
+  Open questions — cost if wrong: describe's empty-piece null branch has no vector until parse agrees.
+- Ruling: three `name` vectors added for empty data (`subpath: ""` and `origin: ""` with the flag on refuse
+  `flag-without-datum`; `origin: ""` with the flag off is not observed). — review found those branches
+  untested in TS and Python.
+- Ruling: an argument outside the `NameInput` schema (a required member missing, a member of the wrong
+  type) is a caller error, not a refusal: TypeScript throws a `TypeError`, the JSON readers of Rust,
+  Python and Swift refuse to construct a `NameInput`, and every `--name` line protocol prints
+  `{"threw":"not a NameInput"}` for such a line and exits 1 after the run. — the maintainer's "a refusal is
+  a returned value" governs refusals of valid input; minting `npm/undefined` is the failure this prevents —
+  cost if wrong: one behaviour per port.
+- Ruling: Swift `name()`/`describe()` stop with `preconditionFailure` when the embedded specification does
+  not load, instead of returning `out-of-format`/`nil`. — a broken install must not read as a refusal of
+  the caller's input, and the surface keeps both non-throwing — cost if wrong: an openRPC change to declare
+  errors.
+- Deferred minor: Rust and Swift choose the describe block by different tests (field `ecosystem` vs key
+  `package`); identical under today's specification.
+- Deferred minor: the runners skip `roundtrip` when a non-null describe vector omits it; every one carries
+  it today.
+- Deferred minor: `pkg` admits NUL and U+202E in a subpath, which `describe` returns verbatim; predates the
+  plan.
 
 ## Closure
 

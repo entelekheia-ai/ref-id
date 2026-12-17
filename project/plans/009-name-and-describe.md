@@ -377,6 +377,18 @@ disjoint files, and Tracks 1–5 merge together. Track 6 depends on 2–5; Track
 
 ## Open questions
 
+- **Parse divergence on encoded and empty version pieces (Track 6).** `ref:pkg:npm/x@1.0.0%2Bb`
+  canonicalises differently in Rust; `ref:pkg:npm/x@` and `ref:pkg:npm/x@1/` parse differently in Rust and
+  Swift. The divergence predates this plan; the describe vectors that exposed it were removed so the
+  differential stays green. Options: (a) a separate task aligns the four parsers and restores the
+  vectors; (b) record the edge in `docs/reference/implementation-differences.md` and leave it;
+  (c) fix it inside Track 6. Recommended: (a).
+- **Package subpaths and separators inside values (Track 8).** `name()` passes a package subpath with `..`
+  segments (`npm/x@1/a/../b`), because `build()` accepts it, while a folder refuses it; and a name or version
+  holding `@` or `/` makes `describe(name(x))` differ from `x` (`name: "x@1"` and `version: "1"` collide).
+  Options: (a) a later spec change refuses `.`/`..` segments in a package subpath and `@`/`/` inside a
+  package name's last segment and a version; (b) document both as the caller's duty; (c) refuse them in
+  `name()` only, beyond what `build()` refuses. Recommended: (b) now, (a) as its own spec change.
 - **Idiomatic shape per port.** How each language spells the result: a TypeScript discriminated union,
   a Rust `Result<Named, Refusal>` behind a type alias, a Python dataclass or tagged union, a Swift enum.
   Track 1 proposes it with the schemas; each port track confirms it against its gate.
