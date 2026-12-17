@@ -57,6 +57,12 @@ def test_emitted_observation_codes_equal_the_specification() -> None:
         {"use": {"type": "folder"}, "folder": {"name": 3}},
         {"use": {"type": "folder"}, "subpath": 1},
         [],
+        None,
+        {"use": {"type": "package"}, "extra": 1},
+        {"use": {"type": "package", "extra": True}},
+        {"use": {"type": "package"}, "package": {"ecosystem": "npm", "name": "x", "published": True, "extra": 1}},
+        {"use": {"type": "folder"}, "folder": {"name": "x", "extra": "y"}},
+        {"use": {"type": "other"}},
     ],
 )
 def test_malformed_input_is_a_caller_error(bad: Any) -> None:

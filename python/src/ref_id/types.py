@@ -319,13 +319,20 @@ class NameInput:
     def from_json(cls, obj: object, /) -> NameInput:
         """Reads the `NameInput` JSON shape the vectors and the line protocol carry. A required member
         missing, or any member of the wrong type, raises `ValueError("not a NameInput: …")`."""
+        schema = _name_input_schema()
         root = _object(obj, "input")
+        _known_members(root, schema, "input")
         use = _object(_required(root, "use"), "use")
+        _known_members(use, _member(schema, "use"), "use")
+        allowed = _member(_member(schema, "use"), "type").get("enum")
+        if isinstance(allowed, list) and use.get("type") not in allowed:
+            raise _not_a_name_input("use.type is not one of the declared types")
         package = root.get("package") if "package" in root else None
         folder = root.get("folder") if "folder" in root else None
         package_facts: PackageFacts | None = None
         if "package" in root:
             p = _object(package, "package")
+            _known_members(p, _member(schema, "package"), "package")
             package_facts = PackageFacts(
                 ecosystem=_text(_required(p, "ecosystem"), "package.ecosystem"),
                 name=_text(_required(p, "name"), "package.name"),
@@ -335,6 +342,7 @@ class NameInput:
         folder_facts: FolderFacts | None = None
         if "folder" in root:
             f = _object(folder, "folder")
+            _known_members(f, _member(schema, "folder"), "folder")
             folder_facts = FolderFacts(
                 name=_text(_required(f, "name"), "folder.name"),
                 origin=_optional_text(f, "origin", "folder.origin"),
@@ -354,6 +362,27 @@ class NameInput:
 
 def _not_a_name_input(why: str) -> ValueError:
     return ValueError(f"not a NameInput: {why}")
+
+
+def _name_input_schema() -> Mapping[str, Any]:
+    from .spec import load_spec
+
+    return load_spec().get_object("openRPC", "components", "schemas", "NameInput") or {}
+
+
+def _member(schema: Mapping[str, Any], key: str) -> dict[str, Any]:
+    properties = schema.get("properties")
+    member = properties.get(key) if isinstance(properties, dict) else None
+    return member if isinstance(member, dict) else {}
+
+
+def _known_members(obj: Mapping[str, Any], schema: Mapping[str, Any], where: str) -> None:
+    properties = schema.get("properties")
+    if not isinstance(properties, dict):
+        return
+    for key in obj:
+        if key not in properties:
+            raise _not_a_name_input(f"{where}.{key} is not a member")
 
 
 def _object(value: object, where: str) -> Mapping[str, Any]:
