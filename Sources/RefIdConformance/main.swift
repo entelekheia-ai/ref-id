@@ -112,6 +112,85 @@ if CommandLine.arguments.contains("--pairs") {
     exit(0)
 }
 
+func nameInputFromJSON(_ json: [String: Any]) -> NameInput {
+    var package: NamePackage?
+    if let p = json["package"] as? [String: Any] {
+        package = NamePackage(ecosystem: p["ecosystem"] as? String ?? "", name: p["name"] as? String ?? "", version: p["version"] as? String, published: p["published"] as? Bool ?? false)
+    }
+    var folder: NameFolder?
+    if let f = json["folder"] as? [String: Any] { folder = NameFolder(name: f["name"] as? String ?? "", origin: f["origin"] as? String) }
+    let u = json["use"] as? [String: Any] ?? [:]
+    let use = NameUse(type: u["type"] as? String ?? "", version: u["version"] as? Bool ?? false, subpath: u["subpath"] as? Bool ?? false, origin: u["origin"] as? Bool ?? false)
+    return NameInput(package: package, folder: folder, subpath: json["subpath"] as? String, use: use)
+}
+
+func buildPartsToJSON(_ parts: BuildParts) -> [String: Any] {
+    var out: [String: Any] = ["type": parts.type, "locator": parts.locator]
+    if !parts.qualifiers.isEmpty {
+        out["qualifiers"] = parts.qualifiers.map { pair -> [Any] in
+            switch pair.1 {
+            case .plain(let plain): return [pair.0, plain]
+            case .nested(let nested): return [pair.0, ["nested": nested]]
+            }
+        }
+    }
+    return out
+}
+
+func nameResultToJSON(_ result: NameResult) -> [String: Any] {
+    switch result {
+    case .named(let named): return ["parts": buildPartsToJSON(named.parts), "observations": named.observations]
+    case .refused(let code): return ["refusal": code]
+    }
+}
+
+func descriptionToJSON(_ description: Description?) -> Any {
+    guard let d = description else { return NSNull() }
+    var out: [String: Any] = ["type": d.type]
+    if let p = d.package {
+        var pj: [String: Any] = ["ecosystem": p.ecosystem, "name": p.name]
+        if let v = p.version { pj["version"] = v }
+        out["package"] = pj
+    }
+    if let f = d.folder {
+        var fj: [String: Any] = ["name": f.name]
+        if let o = f.origin { fj["origin"] = o }
+        out["folder"] = fj
+    }
+    if let s = d.subpath { out["subpath"] = s }
+    return out
+}
+
+/// The round trip a `describe` vector binds, derived in test code only: the input `name()` would need to
+/// reproduce the described identifier, each flag on exactly when its datum is present.
+func roundtripInput(_ d: Description) -> NameInput {
+    let use = NameUse(type: d.type, version: d.package?.version != nil, subpath: d.subpath != nil, origin: d.folder?.origin != nil)
+    return NameInput(
+        package: d.package.map { NamePackage(ecosystem: $0.ecosystem, name: $0.name, version: $0.version, published: true) },
+        folder: d.folder.map { NameFolder(name: $0.name, origin: $0.origin) },
+        subpath: d.subpath, use: use)
+}
+
+// `--name`: one `NameInput` JSON per line; one canonical `NameResult` per line.
+if CommandLine.arguments.contains("--name") {
+    while let line = readLine(strippingNewline: true) {
+        guard let data = line.data(using: .utf8), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            print("{\"threw\":\"not a JSON object\"}")
+            continue
+        }
+        print(try canonicalise(nameResultToJSON(name(nameInputFromJSON(json)))))
+    }
+    exit(0)
+}
+
+// `--describe`: one identifier per line (escaped as `--parse` escapes it); one canonical `Description` or `null`.
+if CommandLine.arguments.contains("--describe") {
+    while let line = readLine(strippingNewline: true) {
+        print(try canonicalise(descriptionToJSON(describe(unescapeLine(line)))))
+    }
+    exit(0)
+}
+
 var passed = 0
 var failed = 0
 
@@ -151,7 +230,7 @@ func buildParts(_ json: [String: Any]) -> BuildParts {
 /// runner cannot yet run must say so, not stay silent.
 func checkEveryVectorGroupRuns() throws {
     let spec = try loadSpec()
-    let executed: Set<String> = ["parse", "canonical", "roundtrip", "build", "digest", "envelope", "comparison", "relate", "verdict", "canonicalisation"]
+    let executed: Set<String> = ["parse", "canonical", "roundtrip", "build", "digest", "envelope", "comparison", "relate", "verdict", "canonicalisation", "name", "describe"]
     let missing = spec.vectorClasses().filter { !executed.contains($0) }.sorted()
     check(missing.isEmpty, "every-vector-group-runs: spec/ref-id.json declares vector groups this runner does not execute: \(missing)")
 }
@@ -213,7 +292,30 @@ func mirroredVerdict(_ result: VerdictResult?) -> VerdictResult? {
     return VerdictResult(identity: identity, content: result.content, decidedBy: result.decidedBy)
 }
 
+func runNamingVectors() throws {
+    for vector in try vectors("name") {
+        let label = vector["name"] as? String ?? "?"
+        let got = try canonical(nameResultToJSON(name(nameInputFromJSON(vector["input"] as? [String: Any] ?? [:]))))
+        let want = try canonical(vector["expect"] ?? NSNull())
+        check(got == want, "name: \(label): got \(got), want \(want)")
+    }
+    for vector in try vectors("describe") {
+        let label = vector["name"] as? String ?? "?"
+        let got = describe(vector["identifier"] as? String ?? "")
+        let gotJSON = try canonical(descriptionToJSON(got))
+        let wantJSON = try canonical(vector["expect"] ?? NSNull())
+        check(gotJSON == wantJSON, "describe: \(label): got \(gotJSON), want \(wantJSON)")
+        guard let roundtrip = vector["roundtrip"] else { continue }
+        guard let got else { check(false, "describe: \(label): roundtrip on a null result"); continue }
+        let result = nameResultToJSON(name(roundtripInput(got)))
+        let gotParts = try canonical(result["parts"] ?? result)
+        let wantParts = try canonical(roundtrip)
+        check(gotParts == wantParts, "describe roundtrip: \(label): got \(gotParts), want \(wantParts)")
+    }
+}
+
 func run() throws {
+    try runNamingVectors()
     try checkEveryVectorGroupRuns()
     // surface: Surface.generated.swift's typed references already fail this executable's build
     // when a declared method is missing or its label/type moved (see the file for the known

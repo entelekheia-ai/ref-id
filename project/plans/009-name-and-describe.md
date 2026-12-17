@@ -229,7 +229,7 @@ The caller reruns each gate and compares counts with the report.
   Acceptance: `cargo test --workspace` green.
 - [x] **Track 4 — Python port.** Task: [004](../tasks/004-python-port-name-and-describe.md). `python/src/ref_id/`, `tools/parse_lines.py` modes.
   `ref-id-port-implementer`. Acceptance: `uv run pytest`, `mypy --strict`, `ruff` green.
-- [ ] **Track 5 — Swift port.** Task: [005](../tasks/005-swift-port-name-and-describe.md). `Sources/RefId/`, the conformance runner and its `--parse` modes.
+- [x] **Track 5 — Swift port.** Task: [005](../tasks/005-swift-port-name-and-describe.md). `Sources/RefId/`, the conformance runner and its `--parse` modes.
   `ref-id-port-implementer`. Acceptance: `swift run ref-id-conformance` green.
 - [ ] **Track 6 — Agreement.** New `name()` and `describe` modes in `differential.mjs`, fed by a generated
   facts corpus beyond the vectors; the known purl-validity exemption, today keyed on inputs starting
