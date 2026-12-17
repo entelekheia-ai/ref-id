@@ -238,7 +238,7 @@ The caller reruns each gate and compares counts with the report.
   `verify-hostile-input` skill, since `name()` reads caller input. Main loop. Acceptance: zero
   disagreements outside the declared exemption; any purl edge recorded in
   `docs/reference/implementation-differences.md`.
-- [ ] **Track 7 — The `identify` skill.** First commit: record golden outputs from the unchanged script
+- [ ] **Track 7 — The `identify` skill.** Task: [006](../tasks/006-the-identify-skill-calls-name.md). First commit: record golden outputs from the unchanged script
   — `ref`, `variants.private`, `variants.public`, `nameFrom`, `originOmitted` — over the existing fixtures
   plus new package-branch and `--corpus` fixtures, asserted by exact equality. Second commit: `mint`
   calls `name()`, and the deleted functions are those named in Design. `ref-id-port-implementer`
