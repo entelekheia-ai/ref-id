@@ -224,71 +224,84 @@ pub struct Description {
     pub subpath: Option<String>,
 }
 
-/// A member that may be absent: `Ok(None)` when absent, `Err` when present with the wrong JSON type.
-fn opt_member<T>(map: &serde_json::Map<String, Value>, key: &str, read: impl Fn(&Value) -> Option<T>) -> Result<Option<T>, ()> {
-    match map.get(key) {
-        None => Ok(None),
-        Some(v) => read(v).map(Some).ok_or(()),
+/// Whether `value` satisfies `schema`, walking `type`, `enum`, `required`, `properties` and
+/// `additionalProperties` as the embedded spec declares them. Nothing about `NameInput` is written here: a
+/// schema keyword this walker does not know, or a `type` it cannot name, is a broken install and panics.
+fn satisfies(schema: &Value, value: &Value) -> bool {
+    let schema = schema.as_object().expect("spec.openRPC NameInput: a schema node is not an object");
+    if let Some(kind) = schema.get("type") {
+        let kind = kind.as_str().expect("spec.openRPC NameInput: `type` is not a string");
+        let ok = match kind {
+            "object" => value.is_object(),
+            "string" => value.is_string(),
+            "boolean" => value.is_boolean(),
+            "number" | "integer" => value.is_number(),
+            "array" => value.is_array(),
+            "null" => value.is_null(),
+            other => panic!("spec.openRPC NameInput: unknown type {other:?}"),
+        };
+        if !ok {
+            return false;
+        }
     }
-}
-
-fn req_str(map: &serde_json::Map<String, Value>, key: &str) -> Result<String, ()> {
-    map.get(key).and_then(Value::as_str).map(String::from).ok_or(())
-}
-
-fn opt_string(map: &serde_json::Map<String, Value>, key: &str) -> Result<Option<String>, ()> {
-    opt_member(map, key, |v| v.as_str().map(String::from))
-}
-
-/// Refuses a member the `NameInput` schema does not declare at `at` (a JSON Pointer below the schema).
-fn closed(spec: &crate::spec::Spec, map: &serde_json::Map<String, Value>, at: &str) -> Result<(), ()> {
-    let props = spec.pointer(&format!("/openRPC/components/schemas/NameInput{at}/properties")).and_then(Value::as_object).ok_or(())?;
-    if map.keys().all(|k| props.contains_key(k)) { Ok(()) } else { Err(()) }
+    if let Some(allowed) = schema.get("enum") {
+        if !allowed.as_array().expect("spec.openRPC NameInput: `enum` is not an array").contains(value) {
+            return false;
+        }
+    }
+    if let Some(map) = value.as_object() {
+        let props = schema.get("properties").map(|p| p.as_object().expect("spec.openRPC NameInput: `properties` is not an object"));
+        if let Some(required) = schema.get("required") {
+            for key in required.as_array().expect("spec.openRPC NameInput: `required` is not an array") {
+                if !map.contains_key(key.as_str().expect("spec.openRPC NameInput: a `required` entry is not a string")) {
+                    return false;
+                }
+            }
+        }
+        let closed = schema.get("additionalProperties") == Some(&Value::Bool(false));
+        for (key, member) in map {
+            match props.and_then(|p| p.get(key)) {
+                Some(sub) => {
+                    if !satisfies(sub, member) {
+                        return false;
+                    }
+                }
+                None if closed => return false,
+                None => {}
+            }
+        }
+    }
+    true
 }
 
 impl NameInput {
     /// Reads the JSON shape of `spec.openRPC` `NameInput`. `None` when the value is outside that schema: not an
-    /// object, a required member missing, or any member of the wrong type. Nothing is defaulted except an absent
-    /// flag of `use`, which the schema says is off.
+    /// object, a required member missing, an undeclared member, a wrong type or an enum value outside the list.
+    /// The schema is walked from the embedded spec; a spec without it panics (a broken install), never accepts.
+    /// Nothing is defaulted except an absent flag of `use`, which the schema says is off.
     pub fn from_json(value: &Value) -> Option<NameInput> {
-        Self::read(value).ok()
-    }
-
-    fn read(value: &Value) -> Result<NameInput, ()> {
-        let spec = crate::spec::load_spec().map_err(|_| ())?;
-        let obj = value.as_object().ok_or(())?;
-        closed(spec, obj, "")?;
-        let u = obj.get("use").and_then(Value::as_object).ok_or(())?;
-        closed(spec, u, "/properties/use")?;
-        let kinds = spec.pointer("/openRPC/components/schemas/NameInput/properties/use/properties/type/enum").and_then(Value::as_array).ok_or(())?;
-        if !u.get("type").is_some_and(|t| kinds.contains(t)) {
-            return Err(());
+        let spec = crate::spec::load_spec().expect("the embedded spec must load");
+        let schema = spec.pointer("/openRPC/components/schemas/NameInput").expect("spec.openRPC.components.schemas.NameInput is missing");
+        if !satisfies(schema, value) {
+            return None;
         }
-        let flag = |k: &str| -> Result<bool, ()> { Ok(opt_member(u, k, Value::as_bool)?.unwrap_or(false)) };
-        let package = match opt_member(obj, "package", |v| v.as_object().cloned())? {
-            None => None,
-            Some(p) => {
-                closed(spec, &p, "/properties/package")?;
-                Some(PackageFacts {
-                    ecosystem: req_str(&p, "ecosystem")?,
-                    name: req_str(&p, "name")?,
-                    version: opt_string(&p, "version")?,
-                    published: p.get("published").and_then(Value::as_bool).ok_or(())?,
-                })
-            }
-        };
-        let folder = match opt_member(obj, "folder", |v| v.as_object().cloned())? {
-            None => None,
-            Some(f) => {
-                closed(spec, &f, "/properties/folder")?;
-                Some(FolderFacts { name: req_str(&f, "name")?, origin: opt_string(&f, "origin")? })
-            }
-        };
-        Ok(NameInput {
+        // Validated: every member below exists with the type the schema declares.
+        let obj = value.as_object()?;
+        let text = |m: &serde_json::Map<String, Value>, k: &str| m.get(k).and_then(Value::as_str).map(String::from);
+        let u = obj.get("use")?.as_object()?;
+        let flag = |k: &str| u.get(k).and_then(Value::as_bool).unwrap_or(false);
+        let package = obj.get("package").and_then(Value::as_object).map(|p| PackageFacts {
+            ecosystem: text(p, "ecosystem").unwrap_or_default(),
+            name: text(p, "name").unwrap_or_default(),
+            version: text(p, "version"),
+            published: p.get("published").and_then(Value::as_bool).unwrap_or(false),
+        });
+        let folder = obj.get("folder").and_then(Value::as_object).map(|f| FolderFacts { name: text(f, "name").unwrap_or_default(), origin: text(f, "origin") });
+        Some(NameInput {
             package,
             folder,
-            subpath: opt_string(obj, "subpath")?,
-            r#use: NameUse { r#type: req_str(u, "type")?, version: flag("version")?, subpath: flag("subpath")?, origin: flag("origin")? },
+            subpath: text(obj, "subpath"),
+            r#use: NameUse { r#type: text(u, "type").unwrap_or_default(), version: flag("version"), subpath: flag("subpath"), origin: flag("origin") },
         })
     }
 }

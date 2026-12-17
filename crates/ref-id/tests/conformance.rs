@@ -266,6 +266,17 @@ fn name_input_outside_the_schema_is_unreadable() {
         ("null", serde_json::Value::Null),
         ("array", serde_json::json!([])),
         ("subpath not a string", serde_json::json!({"subpath": 3, "use": {"type": "package"}})),
+        ("package.name array", serde_json::json!({"package": {"ecosystem": "npm", "name": ["x"], "published": true}, "use": {"type": "package"}})),
+        ("package.ecosystem number", serde_json::json!({"package": {"ecosystem": 1, "name": "x", "published": true}, "use": {"type": "package"}})),
+        ("package.version number", serde_json::json!({"package": {"ecosystem": "npm", "name": "x", "version": 1, "published": true}, "use": {"type": "package"}})),
+        ("package not an object", serde_json::json!({"package": "x", "use": {"type": "package"}})),
+        ("folder not an object", serde_json::json!({"folder": "x", "use": {"type": "folder"}})),
+        ("folder.name number", serde_json::json!({"folder": {"name": 1}, "use": {"type": "folder"}})),
+        ("folder.origin number", serde_json::json!({"folder": {"name": "x", "origin": 1}, "use": {"type": "folder"}})),
+        ("use not an object", serde_json::json!({"use": 1})),
+        ("use.version string", serde_json::json!({"use": {"type": "package", "version": "yes"}})),
+        ("use.subpath string", serde_json::json!({"use": {"type": "package", "subpath": "yes"}})),
+        ("use.origin string", serde_json::json!({"use": {"type": "folder", "origin": "yes"}})),
     ];
     for (label, value) in cases {
         assert!(NameInput::from_json(&value).is_none(), "{label}");
