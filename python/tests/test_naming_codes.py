@@ -212,13 +212,24 @@ def test_name_reads_each_attribute_once(plain: dict[str, Any], later: Any) -> No
     assert {path: count for path, count in reads.items() if count != 1} == {}
 
 
-class _Ecosystem(str, Enum):
-    NPM = "npm"
+class _Text(str, Enum):
+    ECOSYSTEM = "npm"
+    NAME = "x"
+    VERSION = "1"
+    SUBPATH = "a.ts"
+    ORIGIN = "https://github.com/a/b"
 
 
 def test_name_composes_the_text_of_a_str_enum_not_its_format() -> None:
-    """`format()` of a `(str, Enum)` member writes `_Ecosystem.NPM`; its text is `npm`."""
-    facts = ref_id.PackageFacts(ecosystem=_Ecosystem.NPM, name="x", published=True)
-    result = ref_id.name(ref_id.NameInput(use=ref_id.NameUse(type="package"), package=facts))
+    """`format()` of a `(str, Enum)` member writes `_Text.NAME`; its text is `x`."""
+    package = ref_id.PackageFacts(ecosystem=_Text.ECOSYSTEM, name=_Text.NAME, version=_Text.VERSION, published=True)
+    folder = ref_id.FolderFacts(name=_Text.NAME, origin=_Text.ORIGIN)
+    use = ref_id.NameUse(type="package", version=True, subpath=True)
+    result = ref_id.name(ref_id.NameInput(use=use, package=package, subpath=_Text.SUBPATH))
     assert isinstance(result, ref_id.Named)
-    assert result.parts.locator == "npm/x"
+    assert result.parts.locator == "npm/x@1/a.ts"
+    use = ref_id.NameUse(type="folder", subpath=True, origin=True)
+    result = ref_id.name(ref_id.NameInput(use=use, folder=folder, subpath=_Text.SUBPATH))
+    assert isinstance(result, ref_id.Named)
+    assert result.parts.locator == "x/a.ts"
+    assert [f"{key}={value}" for key, value in result.parts.qualifiers] == ["origin=https://github.com/a/b"]
