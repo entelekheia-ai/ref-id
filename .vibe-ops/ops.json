@@ -50,6 +50,21 @@
       }
     },
     {
+      "gate": "./.vibe-ops/gate-naming-pure/index.mjs",
+      "label": "naming-pure",
+      "paths": [
+        "packages/ref-id/src/naming.ts",
+        "crates/ref-id/src/name.rs",
+        "python/src/ref_id/naming.py",
+        "Sources/RefId/Naming.swift"
+      ],
+      "fixture": {
+        "expect": ["naming-reaches-io"],
+        "options": { "modules": ["naming.py"] },
+        "files": { "naming.py": "import subprocess\n" }
+      }
+    },
+    {
       "gate": "./.vibe-ops/gate-openrpc-valid/index.mjs",
       "label": "openrpc-valid",
       "paths": ["spec/ref-id.json"],

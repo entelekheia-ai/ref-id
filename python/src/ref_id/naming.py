@@ -6,7 +6,8 @@ codes and the order they run in.
 """
 from __future__ import annotations
 
-from typing import Any
+from dataclasses import fields
+from typing import Any, TypeVar
 
 from .build import build
 from .errors import BuildError
@@ -16,14 +17,41 @@ from .types import (
     BuildParts,
     Description,
     FolderDescription,
+    FolderFacts,
     Named,
     NameInput,
     NameResult,
+    NameUse,
     PackageDescription,
+    PackageFacts,
     Refusal,
 )
 
 __all__ = ["describe", "name"]
+
+_Facts = TypeVar("_Facts", NameUse, PackageFacts, FolderFacts)
+
+
+def _plain(value: Any) -> Any:
+    """The text of a `str` subclass. Formatting one may write something else: a `(str, Enum)` member equal to
+    `npm` formats as `Ecosystem.NPM`, so the pattern would check one text and the locator carry another."""
+    return str.__str__(value) if isinstance(value, str) else value
+
+
+def _taken(kind: type[_Facts], given: _Facts) -> _Facts:
+    return kind(**{field.name: _plain(getattr(given, field.name)) for field in fields(kind)})
+
+
+def _read_once(given: NameInput) -> NameInput:
+    """A copy made by reading each attribute once. `name()` checks and composes from it alone, so an attribute
+    that changes its answer cannot be checked with one value and composed with another."""
+    package, folder = given.package, given.folder
+    return NameInput(
+        use=_taken(NameUse, given.use),
+        package=None if package is None else _taken(PackageFacts, package),
+        folder=None if folder is None else _taken(FolderFacts, folder),
+        subpath=_plain(given.subpath),
+    )
 
 
 def _blocks(spec: Spec) -> dict[str, Any]:
@@ -58,6 +86,7 @@ def _refuse(declared: list[str], code: str) -> Refusal:
 
 def name(input_: NameInput, /) -> NameResult:
     """Composes the parts of an identifier from the caller's facts and choice. A refusal is returned."""
+    input_ = _read_once(input_)
     spec = load_spec()
     blocks = _blocks(spec)
     refusals = _codes(spec, "refusals")
@@ -129,8 +158,36 @@ def _split_version(locator: str) -> tuple[str, str, str | None] | None:
     return None
 
 
+def _stands_for(described: Description) -> NameInput:
+    """The input a `describe()` result stands for (`naming.describe.roundtrip`): each flag on exactly when its
+    datum is present."""
+    package, folder = described.package, described.folder
+    return NameInput(
+        use=NameUse(
+            type=described.type,
+            version=package is not None and package.version is not None,
+            subpath=described.subpath is not None,
+            origin=folder is not None and folder.origin is not None,
+        ),
+        package=None
+        if package is None
+        else PackageFacts(ecosystem=package.ecosystem, name=package.name, version=package.version, published=True),
+        folder=None if folder is None else FolderFacts(name=folder.name, origin=folder.origin),
+        subpath=described.subpath,
+    )
+
+
 def describe(identifier: str, /) -> Description | None:
-    """Reads the block an identifier was named through back from it, or `None`."""
+    """Reads the block an identifier was named through back from it, or `None` when it was not named through
+    one or `name()` would refuse the result: whatever this returns, `name()` composes back."""
+    described = _read_back(identifier)
+    if described is None or isinstance(name(_stands_for(described)), Refusal):
+        return None
+    return described
+
+
+def _read_back(identifier: str) -> Description | None:
+    """The pieces of the locator, split by `naming.describe.rule`, before `name()` is asked about them."""
     spec = load_spec()
     result = parse(identifier)
     if result.status != spec.status("ok"):

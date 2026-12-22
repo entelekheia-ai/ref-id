@@ -146,6 +146,38 @@ run("spec NaN literal", with_files(b'{"a":NaN}', side))
 run("spec dir missing", lambda: ref_id.load_spec_from("/nonexistent/x"))
 run("spec path is file", lambda: ref_id.load_spec_from(__file__))
 run("ill-typed spec path None", lambda: ref_id.load_spec_from(None))
+# `name()` and `describe()`. `NameInput.from_json` refuses a value outside the schema with a ValueError opening
+# `not a NameInput`; anything else that is not a refusal is an escape.
+def named(label, value):
+    def call():
+        try:
+            return ref_id.name(ref_id.NameInput.from_json(value))
+        except ValueError as e:
+            if str(e).startswith("not a NameInput"):
+                return "caller error"
+            raise
+    run(label, call)
+def package(**over):
+    return {"package": {"ecosystem": "npm", "name": "x", "version": "1", "published": True, **over}, "use": {"type": "package", "version": True}}
+SURROGATE = chr(0xD800)
+for label, value in {"None": None, "int": 5, "str": "x", "list": [], "empty": {}, "deep list": deep, "cyclic": cyc, "set": {1}, "non-string key": {1: 2, "use": {"type": "folder"}}}.items():
+    named(f"name {label}", value)
+for field in ("ecosystem", "name", "version"):
+    for label, value in {"lone surrogate": SURROGATE, "NUL": "\0", "deep list": deep, "None": None, "bytes": b"npm", "int": 5}.items():
+        named(f"name package.{field} {label}", package(**{field: value}))
+named("name published int", package(published=1))
+named("name subpath lone surrogate", {**package(), "subpath": SURROGATE, "use": {"type": "package", "version": True, "subpath": True}})
+named("name folder lone surrogate", {"folder": {"name": SURROGATE}, "use": {"type": "folder"}})
+named("name origin lone surrogate", {"folder": {"name": "x", "origin": "https://a.b/" + SURROGATE}, "use": {"type": "folder", "origin": True}})
+for kind in ("__class__", "__init__", "use", "subpath", ""):
+    named(f"name use.type {kind!r}", {"folder": {"name": "x"}, "use": {"type": kind}})
+direct = lambda use, **facts: ref_id.name(ref_id.NameInput(use=use, **facts))
+run("ill-typed name None", lambda: ref_id.name(None))
+run("ill-typed name ecosystem int", lambda: direct(ref_id.NameUse(type="package"), package=ref_id.PackageFacts(ecosystem=5, name="x", published=True)))
+run("name use.type attribute 'use'", lambda: direct(ref_id.NameUse(type="use"), folder=ref_id.FolderFacts(name="x")))
+for s in ("", "ref:", "ref:folder:" + SURROGATE, "ref:pkg:npm/" + SURROGATE + "@1", "ref:pkg:npm/x@", "ref:pkg:npm/x@1/", "ref:pkg:@/@", "ref:folder:a;origin="):
+    run(f"describe {ascii(s)}", lambda s=s: ref_id.describe(s))
+run("ill-typed describe None", lambda: ref_id.describe(None))
 # duplicate key: craft a spec whose sidecar matches last-wins
 doc = json.loads(text)
 dup = text.replace(b'"specVersion":', b'"specVersion": "9.0.0", "specVersion":', 1)

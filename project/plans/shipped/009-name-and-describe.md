@@ -16,7 +16,7 @@ vibe-ops-template: plan@3
 
 | Field | Value |
 |---|---|
-| Status | In Progress |
+| Status | Shipped |
 | Created | 2026-12-17 |
 | Author | Danilo Borges |
 | Related | Plan-006 and ADR-0006 (location is a hint, never identity — a vocabulary neighbour of `name()`), Plan-008 (template for a change carried into every port) |
@@ -214,7 +214,7 @@ Every port track is carried out by the repository's `ref-id-port-implementer` ag
 run, briefed with the track's task dossier; every track is reviewed by `ref-id-reviewer` before merge.
 The caller reruns each gate and compares counts with the report.
 
-- [x] **Track 1 — The specification.** Task: [001](../tasks/001-the-specification-for-name-and-describe.md). Add the two `openRPC` methods, the refusal and observation code
+- [x] **Track 1 — The specification.** Task: 001 (closed dossier — `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/001-the-specification-for-name-and-describe.md`). Add the two `openRPC` methods, the refusal and observation code
   tables, the input and result schemas, and the two vector groups (the `describe` group carrying the
   round-trip cases) to `spec/ref-id.json`; settle the open branches of the decision tree and `describe`
   on non-`pkg`/non-folder input with vectors; reseal with `node scripts/seal-spec.mjs`; copy the spec into
@@ -222,15 +222,15 @@ The caller reruns each gate and compares counts with the report.
   because the code names and the check order are judgements this plan owns. Acceptance: the seal,
   `openrpc-valid`, `surface-generated` and spec-bytes gates pass; the port suites are expected red, as
   described in Landing order.
-- [x] **Track 2 — TypeScript reference.** Task: [002](../tasks/002-typescript-reference-name-and-describe.md). `name()` and `describe` in `packages/ref-id/src/`, shared by the
+- [x] **Track 2 — TypeScript reference.** Task: 002 (closed dossier — `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/002-typescript-reference-name-and-describe.md`). `name()` and `describe` in `packages/ref-id/src/`, shared by the
   Node and browser builds, plus the `parse-lines.ts` modes. `ref-id-port-implementer`. Acceptance:
   `npm test`, `npm run test:surface`, `npm run build` (browser graph walk) green.
-- [x] **Track 3 — Rust port.** Task: [003](../tasks/003-rust-port-name-and-describe.md). `crates/ref-id/`, `Result` for the refusal, typed bindings in
+- [x] **Track 3 — Rust port.** Task: 003 (closed dossier — `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/003-rust-port-name-and-describe.md`). `crates/ref-id/`, `Result` for the refusal, typed bindings in
   `crates/ref-id/tests/surface.rs`, `examples/parse_lines.rs` modes. `ref-id-port-implementer`.
   Acceptance: `cargo test --workspace` green.
-- [x] **Track 4 — Python port.** Task: [004](../tasks/004-python-port-name-and-describe.md). `python/src/ref_id/`, `tools/parse_lines.py` modes.
+- [x] **Track 4 — Python port.** Task: 004 (closed dossier — `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/004-python-port-name-and-describe.md`). `python/src/ref_id/`, `tools/parse_lines.py` modes.
   `ref-id-port-implementer`. Acceptance: `uv run pytest`, `mypy --strict`, `ruff` green.
-- [x] **Track 5 — Swift port.** Task: [005](../tasks/005-swift-port-name-and-describe.md). `Sources/RefId/`, the conformance runner and its `--parse` modes.
+- [x] **Track 5 — Swift port.** Task: 005 (closed dossier — `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/005-swift-port-name-and-describe.md`). `Sources/RefId/`, the conformance runner and its `--parse` modes.
   `ref-id-port-implementer`. Acceptance: `swift run ref-id-conformance` green.
 - [x] **Track 6 — Agreement.** New `name()` and `describe` modes in `differential.mjs`, fed by a generated
   facts corpus beyond the vectors; the known purl-validity exemption, today keyed on inputs starting
@@ -239,7 +239,7 @@ The caller reruns each gate and compares counts with the report.
   `verify-hostile-input` skill, since `name()` reads caller input. Main loop. Acceptance: zero
   disagreements outside the declared exemption; any purl edge recorded in
   `docs/reference/implementation-differences.md`.
-- [x] **Track 7 — The `identify` skill.** Task: [006](../tasks/006-the-identify-skill-calls-name.md). First commit: record golden outputs from the unchanged script
+- [x] **Track 7 — The `identify` skill.** Task: 006 (closed dossier — `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/006-the-identify-skill-calls-name.md`). First commit: record golden outputs from the unchanged script
   — `ref`, `variants.private`, `variants.public`, `nameFrom`, `originOmitted` — over the existing fixtures
   plus new package-branch and `--corpus` fixtures, asserted by exact equality. Second commit: `mint`
   calls `name()`, and the deleted functions are those named in Design. `ref-id-port-implementer`
@@ -248,7 +248,7 @@ The caller reruns each gate and compares counts with the report.
 - [x] **Track 8 — Docs and release.** Update `docs/reference/` (including the caller's duty to normalise an origin), `docs/how-to/mint-an-identifier.md`,
   `docs/how-to/identify-a-file.md` and the Step 3 table of `.agents/skills/identify/SKILL.md`; add the
   `.changeset/*.md`. Main loop.
-- [ ] Run `/vibe-ops:close-plan` — retrospective against the goals, the demotion check, the tracking
+- [x] Run `/vibe-ops:close-plan` — retrospective against the goals, the demotion check, the tracking
       issue closed. The plan file itself is kept. Stays unchecked until the plan is actually closed; a
       track list that is otherwise complete but has this box open is not finished.
 
@@ -390,23 +390,86 @@ disjoint files, and Tracks 1–5 merge together. Track 6 depends on 2–5; Track
   Source: purl-spec, Clause 5, 5.6.2, in its lowercase form.
   Date / Author: 2026-12-22 / Danilo Borges (maintainer)
 
+- Decision: Aligning what the four implementations accept as a Package URL, encoded and empty version pieces
+  included, moves to Plan-010, with
+  [entelekheia-ai/ref-id#64](https://github.com/entelekheia-ai/ref-id/issues/64) (validity) and
+  [entelekheia-ai/ref-id#54](https://github.com/entelekheia-ai/ref-id/issues/54) (canonical form). It closes the
+  question this plan parked in Track 6; the `describe` vectors removed for it return with that work.
+  Rationale: the divergence predates this plan and is a rule about `parse()`, which this plan does not change.
+  Date / Author: 2026-12-22 / Danilo Borges (maintainer)
+
+- Decision: The import-level check becomes a permanent commit gate, `.vibe-ops/gate-naming-pure`, with decoys in each
+  language run by `npm run test:gates`; and the `verify-hostile-input` run Track 6 owed is carried out on `e142b63`.
+  Rationale: both were part of the plan the maintainer approved, who asked for no loose ends. A run made once at
+  closure proves the modules of that day and guards nothing afterwards.
+  Date / Author: 2026-12-22 / ruling of the coordinating session, reversible by Danilo Borges (maintainer)
+
+- Decision: `describe()` returns null when `name()` would refuse one of the pieces, in both blocks. Each
+  implementation asks its own `name()`, so the patterns are not read a second time, and the differential holds the
+  round trip for every result over a corpus built from `name()`'s inputs.
+  Rationale: `ref:pkg:npm/x@1?a=b` came back with version `1?a=b`, which `name()` refuses. `specVersion` stays 1.7.0,
+  which had not been published. What `parse()` accepts is unchanged; Plan-010 decides that.
+  Date / Author: 2026-12-22 / Danilo Borges (maintainer); carried out here, rather than in Plan-010, by ruling of the
+  coordinating session
+
 ## Outcomes & Retrospective
 
-*Nothing yet — the plan has not started.*
+Shipped in [entelekheia-ai/ref-id#63](https://github.com/entelekheia-ai/ref-id/pull/63), merged as `e142b63`.
+Goal by goal:
+
+- **Declared in the specification** — done. `spec/ref-id.json` 1.7.0 carries the `naming` key, two `openRPC`
+  methods, the refusal and observation codes and one vector group per function; the generators emit both
+  operations for every port.
+- **Implemented in the four implementations** — done, each behind its own gate: 460 TypeScript tests, 825
+  Python, 1270 Swift conformance checks and the Rust workspace, with no failure at the last commit.
+- **Round trip** — done. Every non-null `describe` vector carries the parts `name()` must return. The last
+  review also generated 80 000 inputs per implementation and found no two inputs sharing an identifier and
+  no accepted input `describe()` failed to read back.
+- **The `identify` skill calls `name()`** — done. `folderCorpus` and the assembly are gone, and the 41 golden
+  outputs recorded before the switch did not change; three golden refusals were added.
+- **A changeset ships the operations** — written and merged; the release itself had not been cut at closure.
+
+Success criteria: `vibe-ops check`, the four suites, the identify goldens and the differential (311
+identifiers, 96 721 pairs and 4 017 `name()` inputs, 0 disagreements) all passed. Two promises had been missed at
+the merge, surfaced at closure, and were kept after it, on 2026-12-22:
+
+- **The import-level check.** The criterion asked for a check, with a decoy, that no IO enters the modules holding
+  both functions. No track owned it, so no track built it. It is now the `naming-pure` gate, run at every commit: the
+  four modules pass, and 56 decoys, at least twelve per language, each fail it.
+- **The `verify-hostile-input` run.** Track 6 had covered hostile input through the differential, the reviews and
+  timings, without the skill, whose scripts did not call either function. Run on `e142b63` with a new
+  `naming.mjs` probe and new cases in the crash batteries: no crash, hang or identity collision over 20 000 hostile
+  inputs, no disagreement outside the known Package URL edges, and linear time to 1 MB per field. Three notes, none blocking: TypeScript admits a lone
+  surrogate in a package name or version, and Swift and Python refuse a Package URL qualifier without `=`, both of
+  which are `parse()`'s and predate this plan; and `name()` read a field more than once, so an object whose getter changed its
+  answer could pass the check with one value and be composed with another. Python had the same defect in both of its
+  readers, and composed a `(str, Enum)` member by its format rather than its text. Both ports now read each field
+  once; Rust and Swift take plain values and needed no change.
+
+**Added mid-plan:** the Package URL rule applied to each package field, `ecosystem` included. The plan had
+left separators inside a value to the caller; the maintainer reversed that on 2026-12-22, because `build()`
+cannot tell which field a `/` came from and two different inputs gave one identifier.
+
+**Predictions that were wrong:** the plan expected agreement to follow from the shared vectors. The naming
+pass of the differential found the ports split four ways on input outside the schema, and the first exemption
+for Package URL differences was wide enough to hide a planted fault until it had to prove its cause.
+
+**Open, and who inherits it:**
+
+- Package URL agreement between the implementations — Plan-010.
+- The two `parse()` notes above, and one more edge the probe showed: Rust and Python refuse an unversioned scoped name
+  such as `ref:pkg:pypi/@a/x`, which TypeScript and Swift accept — Plan-010 inherits all three.
+- Minors, none blocking, detailed in dossier 001: the conformance runners skip `roundtrip` when a vector omits
+  it; JSON decoders of the line protocols differ on duplicate keys, lone surrogates and, in Swift, a leading
+  byte order mark; `pkg` admits NUL and U+202E in a subpath.
 
 ---
 
 ## Open questions
 
-- **Parse divergence on encoded and empty version pieces (Track 6).** The canonical form of
-  `ref:pkg:npm/x@1.0.0%2Bb` is `+` in TypeScript and Swift and `%2B` in Rust and Python; `ref:pkg:npm/x@` is
-  malformed in Swift alone and `ref:pkg:npm/x@1/` in Rust alone. The divergence predates this plan; the
-  describe vectors that exposed it were removed so the differential stays green, and the measured values are
-  recorded in `docs/reference/implementation-differences.md`. Aligning the four parsers is outside this plan.
-  Open for the maintainer: whether a separate task aligns them and restores the vectors.
-- **Idiomatic shape per port.** How each language spells the result: a TypeScript discriminated union,
-  a Rust `Result<Named, Refusal>` behind a type alias, a Python dataclass or tagged union, a Swift enum.
-  Track 1 proposes it with the schemas; each port track confirms it against its gate.
+None. The parse divergence moved to Plan-010 (Decision Log, 2026-12-22). The shape of the result in each
+language was settled by its port: a discriminated union in TypeScript, `Result<Named, Refusal>` in Rust, a
+union of two dataclasses in Python, an enum in Swift.
 
 ## Related
 
@@ -414,3 +477,11 @@ disjoint files, and Tracks 1–5 merge together. Track 6 depends on 2–5; Track
 - `project/plans/shipped/008-the-python-port.md`
 - `project/adr/0006-location-enters-the-identifier-as-a-hint-never-as-identity.md`
 - `.agents/skills/identify/SKILL.md`
+
+- Task dossiers closed and removed per the task lifecycle (`Planned → In Progress → Done → file removed, git history is the archive`):
+  - `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/001-the-specification-for-name-and-describe.md`
+  - `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/002-typescript-reference-name-and-describe.md`
+  - `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/003-rust-port-name-and-describe.md`
+  - `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/004-python-port-name-and-describe.md`
+  - `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/005-swift-port-name-and-describe.md`
+  - `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/006-the-identify-skill-calls-name.md`

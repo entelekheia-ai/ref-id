@@ -16,7 +16,7 @@ is expected and is checked against the same vectors, never against this code.
 | `python/` | The Python port (`ref-id` on PyPI, `ref_id` on import), `uv`-managed, `src/` layout. Embeds `python/src/ref_id/spec/`, a byte-identical copy the `spec-bytes` gate holds; version synced by `scripts/sync-versions.sh`. Gate: `uv run pytest`, `mypy --strict`, `ruff`; the `python-conformance` gate runs the suite at commit. |
 | `Cargo.toml`, `crates/ref-id/` | The Rust port (`ref-id` crate, `ref_id` library) under a root Cargo workspace. Embeds `crates/ref-id/spec/`, a byte-identical copy of the root spec held by a test, so the crate packages on its own. Version synced from the npm package by `scripts/sync-versions.sh`. Gate: `cargo test --workspace`. Delegates the purl to the `packageurl` crate. |
 | `spec/conformance/` | The grammar-level runner for the `pcre2` dialect, in Perl — the one dialect no implementation proves (`npm run test:grammar`). |
-| `.vibe-ops/` | **The specification's own commit gates**: its seal, the `relate` reductions against the `comparison` group, the `openRPC` document, and the byte-identity of the ports' copies, the Python suite, and every generated surface file. Plain-module gates composed by `vibeops.config.ts`, run by `vibe-ops check` from `.githooks/pre-commit` and CI; `npm run test:gates` holds their decoys. `node scripts/seal-spec.mjs` reseals through the seal gate's `fix()`. |
+| `.vibe-ops/` | **The specification's own commit gates**: its seal, the `relate` reductions against the `comparison` group, the `openRPC` document, the purity of the `name()` and `describe()` modules, the byte-identity of the ports' copies, the Python suite, and every generated surface file. Plain-module gates composed by `vibeops.config.ts`, run by `vibe-ops check` from `.githooks/pre-commit` and CI; `npm run test:gates` holds their decoys. `node scripts/seal-spec.mjs` reseals through the seal gate's `fix()`. |
 | `docs/` | Diátaxis: `tutorials/` the first-run lesson, `how-to/` task recipes, `explanation/` the scheme's rationale and the rejected alternatives, `reference/` the API. |
 | `project/` | Governance records (ADR / RFC / plan / task / log / research) — lifecycles in `.agents/rules/governance.md`. |
 
@@ -58,12 +58,12 @@ is expected and is checked against the same vectors, never against this code.
   Packages" pull request, and merging it publishes the npm package, the crate (crates.io trusted
   publishing) and the `v<version>` tag Swift Package Manager resolves. No publishing token exists anywhere.
 - Every delegated validation goes to the library that owns the format. Two exceptions are declared: the SWHID
-  core form (ADR-0002, no maintained validator on npm) and, in the Swift port only, the Package URL core
-  grammar (no maintained Swift library). **The purl exemption in the differential is per implementation**: the
-  browser build resolves the same `packageurl-js` the Node build does, so a purl disagreement between those
-  two is a defect. Where the four purl validators differ is measured in
-  `docs/reference/implementation-differences.md` — a new edge goes there. A locator's validity is the
-  format's, so the differential compares every field except that verdict.
+  core form (ADR-0002, no maintained validator on npm) and, in the Swift port only, the Package URL core grammar
+  (no maintained Swift library). **The purl exemption in the differential is per implementation**: the browser
+  build resolves the same `packageurl-js` the Node build does, so a purl disagreement between those two is a
+  defect. Where the four purl validators differ is measured in `docs/reference/implementation-differences.md` —
+  a new edge goes there. A locator's validity is the format's, so the differential compares every field except
+  that verdict. Its naming pass pins each such edge in `scripts/differential-edges.json`; a new one fails.
 - **Each suite proves its own implementation; only the differential proves they agree with each other.**
   `npm run test:differential` runs **five implementations** — the Node build, the browser build, Rust,
   Swift and Python — over every input the specification names, drawn from the

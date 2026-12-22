@@ -145,3 +145,41 @@ test("name: a spec without the NameInput schema is a broken install, not a calle
     installSpecSource(() => real)
   }
 })
+
+/** Rebuilds `value` with every member, at every depth, behind a getter that answers the real value on its first
+ * read and `later` on every read after it, and counts the reads by path. */
+function shifting(value: Record<string, unknown>, later: unknown, reads: Map<string, number>, at = ""): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [key, member] of Object.entries(value)) {
+    const path = `${at}${key}`
+    const first = typeof member === "object" && member !== null ? shifting(member as Record<string, unknown>, later, reads, `${path}.`) : member
+    Object.defineProperty(out, key, {
+      enumerable: true,
+      get() {
+        const count = (reads.get(path) ?? 0) + 1
+        reads.set(path, count)
+        return count === 1 ? first : later
+      },
+    })
+  }
+  return out
+}
+
+const READ_ONCE: [string, Record<string, unknown>][] = [
+  ["package", { package: { ecosystem: "npm", name: "x", version: "1", published: false }, subpath: "a.ts", use: { type: "package", version: true, subpath: true, origin: false } }],
+  ["folder", { package: { ecosystem: "npm", name: "x", published: true }, folder: { name: "x", origin: "https://github.com/a/b" }, subpath: "a.ts", use: { type: "folder", version: false, subpath: true, origin: true } }],
+  ["folder with its origin off", { folder: { name: "x", origin: "https://github.com/a/b" }, use: { type: "folder", origin: false } }],
+]
+for (const [label, plain] of READ_ONCE) {
+  for (const later of ["npm/@a", true, undefined, { type: "folder" }]) {
+    test(`name: every field is read once, so what is checked is what is composed — ${label}, later ${JSON.stringify(later)}`, () => {
+      const reads = new Map<string, number>()
+      const result = name(shifting(plain, later, reads) as unknown as NameInput)
+      assert.deepEqual(result, name(plain as unknown as NameInput))
+      assert.ok("parts" in result)
+      assert.deepEqual([...reads].filter(([, count]) => count !== 1), [])
+      const leaves = Object.values(plain).reduce<number>((n, member) => n + 1 + (typeof member === "object" ? Object.keys(member as object).length : 0), 0)
+      assert.equal(reads.size, leaves)
+    })
+  }
+}
