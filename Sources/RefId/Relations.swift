@@ -40,28 +40,20 @@ private struct Split {
 /// it** — a file at two releases is one file, so `npm/x@1.0.0/docs/guide.md` and
 /// `npm/x@2.0.0/docs/guide.md` share the stem `npm/x/docs/guide.md`.
 ///
-/// Walks the locator's `utf8` bytes, for the reason `Bytes.swift` gives: the rule depends on the byte
-/// before each `@`, so it needs positions, and a `Character` walk would fold a combining mark into the
-/// `/` before it.
+/// The cut itself is `firstCut` (`Bytes.swift`).
 private func split(_ spec: Spec, _ type: String, _ locator: String) -> Split {
     guard versionTail(spec, type) else { return Split(stem: locator, version: nil) }
     let bytes = Array(locator.utf8)
-    let at = UInt8(ascii: "@")
-    let slash = UInt8(ascii: "/")
-    guard bytes.count > 1 else { return Split(stem: locator, version: nil) }
-    for index in 1..<bytes.count {
-        guard bytes[index] == at, bytes[index - 1] != slash else { continue }
-        guard let slashIndex = bytes[index...].firstIndex(of: slash) else {
-            return Split(
-                stem: String(decoding: bytes[..<index], as: UTF8.self),
-                version: String(decoding: bytes[(index + 1)...], as: UTF8.self)
-            )
-        }
-        let stem = String(decoding: bytes[..<index], as: UTF8.self) + String(decoding: bytes[slashIndex...], as: UTF8.self)
-        let version = String(decoding: bytes[(index + 1)..<slashIndex], as: UTF8.self)
-        return Split(stem: stem, version: version)
+    guard let cut = firstCut(bytes) else { return Split(stem: locator, version: nil) }
+    guard let slashIndex = cut.slash else {
+        return Split(
+            stem: String(decoding: bytes[..<cut.at], as: UTF8.self),
+            version: String(decoding: bytes[(cut.at + 1)...], as: UTF8.self)
+        )
     }
-    return Split(stem: locator, version: nil)
+    let stem = String(decoding: bytes[..<cut.at], as: UTF8.self) + String(decoding: bytes[slashIndex...], as: UTF8.self)
+    let version = String(decoding: bytes[(cut.at + 1)..<slashIndex], as: UTF8.self)
+    return Split(stem: stem, version: version)
 }
 
 /// Whether the general stem reaches the specific one.

@@ -40,3 +40,16 @@ func equalsBytes(_ a: String?, _ b: String?) -> Bool {
     default: return false
     }
 }
+
+/// Where a locator stops naming a thing: the first `@` that is neither the first byte nor preceded by
+/// `/`, and the first `/` after it, `nil` when none follows. `nil` when there is no such `@`.
+///
+/// The one reading of that cut: comparison, `describe()` and the Package URL reading all call it.
+func firstCut<Bytes: RandomAccessCollection>(_ bytes: Bytes) -> (at: Int, slash: Int?)? where Bytes.Element == UInt8, Bytes.Index == Int {
+    let at = UInt8(ascii: "@")
+    let slash = UInt8(ascii: "/")
+    for index in bytes.indices.dropFirst() where bytes[index] == at && bytes[index - 1] != slash {
+        return (index, bytes[index...].firstIndex(of: slash))
+    }
+    return nil
+}
