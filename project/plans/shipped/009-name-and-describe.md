@@ -16,7 +16,7 @@ vibe-ops-template: plan@3
 
 | Field | Value |
 |---|---|
-| Status | In Progress |
+| Status | Shipped |
 | Created | 2026-12-17 |
 | Author | Danilo Borges |
 | Related | Plan-006 and ADR-0006 (location is a hint, never identity — a vocabulary neighbour of `name()`), Plan-008 (template for a change carried into every port) |
