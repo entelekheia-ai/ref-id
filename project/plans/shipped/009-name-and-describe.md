@@ -427,14 +427,16 @@ the merge, surfaced at closure, and were kept after it, on 2026-12-22:
 
 - **The import-level check.** The criterion asked for a check, with a decoy, that no IO enters the modules holding
   both functions. No track owned it, so no track built it. It is now the `naming-pure` gate, run at every commit: the
-  four modules pass, and 22 decoys, at least five per language, each fail it.
+  four modules pass, and 41 decoys, at least nine per language, each fail it.
 - **The `verify-hostile-input` run.** Track 6 had covered hostile input through the differential, the reviews and
   timings, without the skill, whose scripts did not call either function. Run on `e142b63` with a new
-  `naming.mjs` probe and new cases in the crash batteries: no crash, hang, identity collision or disagreement over
-  20 000 hostile inputs, and linear time to 1 MB per field. Three notes, none blocking: TypeScript admits a lone
+  `naming.mjs` probe and new cases in the crash batteries: no crash, hang or identity collision over 20 000 hostile
+  inputs, no disagreement outside the known Package URL edges, and linear time to 1 MB per field. Three notes, none blocking: TypeScript admits a lone
   surrogate in a package name or version, and Swift and Python refuse a Package URL qualifier without `=`, both of
-  which are `parse()`'s and predate this plan; and TypeScript `name()` reads a field more than once, so an object
-  whose getter changes its answer can pass the check with one value and be composed with another.
+  which are `parse()`'s and predate this plan; and `name()` read a field more than once, so an object whose getter changed its
+  answer could pass the check with one value and be composed with another. Python had the same defect in both of its
+  readers, and composed a `(str, Enum)` member by its format rather than its text. Both ports now read each field
+  once; Rust and Swift take plain values and needed no change.
 
 **Added mid-plan:** the Package URL rule applied to each package field, `ecosystem` included. The plan had
 left separators inside a value to the caller; the maintainer reversed that on 2026-12-22, because `build()`
@@ -447,7 +449,8 @@ for Package URL differences was wide enough to hide a planted fault until it had
 **Open, and who inherits it:**
 
 - Package URL agreement between the implementations — Plan-010.
-- The TypeScript getter note above — reported to the coordinating session, no owner yet.
+- The two `parse()` notes above, and one more edge the probe showed: Python refuses an unversioned scoped name outside
+  `npm`, such as `ref:pkg:pypi/@a/x`, which TypeScript accepts — Plan-010 inherits all three.
 - Minors, none blocking, detailed in dossier 001: the conformance runners skip `roundtrip` when a vector omits
   it; JSON decoders of the line protocols differ on duplicate keys, lone surrogates and, in Swift, a leading
   byte order mark; `pkg` admits NUL and U+202E in a subpath.
