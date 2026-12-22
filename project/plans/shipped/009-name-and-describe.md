@@ -435,7 +435,7 @@ the merge, surfaced at closure, and were kept after it, on 2026-12-22:
 
 - **The import-level check.** The criterion asked for a check, with a decoy, that no IO enters the modules holding
   both functions. No track owned it, so no track built it. It is now the `naming-pure` gate, run at every commit: the
-  four modules pass, and 41 decoys, at least nine per language, each fail it.
+  four modules pass, and 56 decoys, at least twelve per language, each fail it.
 - **The `verify-hostile-input` run.** Track 6 had covered hostile input through the differential, the reviews and
   timings, without the skill, whose scripts did not call either function. Run on `e142b63` with a new
   `naming.mjs` probe and new cases in the crash batteries: no crash, hang or identity collision over 20 000 hostile
@@ -457,8 +457,8 @@ for Package URL differences was wide enough to hide a planted fault until it had
 **Open, and who inherits it:**
 
 - Package URL agreement between the implementations — Plan-010.
-- The two `parse()` notes above, and one more edge the probe showed: Python refuses an unversioned scoped name outside
-  `npm`, such as `ref:pkg:pypi/@a/x`, which TypeScript accepts — Plan-010 inherits all three.
+- The two `parse()` notes above, and one more edge the probe showed: Rust and Python refuse an unversioned scoped name
+  such as `ref:pkg:pypi/@a/x`, which TypeScript and Swift accept — Plan-010 inherits all three.
 - Minors, none blocking, detailed in dossier 001: the conformance runners skip `roundtrip` when a vector omits
   it; JSON decoders of the line protocols differ on duplicate keys, lone surrogates and, in Swift, a leading
   byte order mark; `pkg` admits NUL and U+202E in a subpath.
