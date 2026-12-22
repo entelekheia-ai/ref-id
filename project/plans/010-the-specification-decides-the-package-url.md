@@ -343,6 +343,12 @@ the branch merges only with all four green. Track 6 depends on 2–5, and Track 
   keep, Swift has no library to fork, and three more packages would need publishing.
   Date / Author: 2026-12-22 / Danilo Borges
 
+- Decision: Answer 12 (`describe()` returns null when `name()` would refuse a piece) is carried out by the
+  session closing Plan-009, not by a track here, and ships in the release before this plan's.
+  Rationale: the maintainer decided that Plan-009 publishes before Plan-010, so the correction has to be in
+  that release. Track 1 waits for it, since it edits `spec/ref-id.json` and its copies.
+  Date / Author: 2026-12-22 / Danilo Borges, relayed by the coordinating session
+
 ## Outcomes & Retrospective
 
 *Nothing yet — the plan has not started.*
