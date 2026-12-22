@@ -72,6 +72,31 @@ run("ill-typed build null parts", () => m.build(null))
 run("build __proto__ type", () => m.build({ type: "__proto__", locator: "a" }))
 run("build constructor key", () => m.build({ type: "folder", locator: "a", qualifiers: [["constructor", "1"]] }))
 run("build nested with ;+mark", () => m.build({ type: "folder", locator: "a", qualifiers: [["by", { nested: "ref:folder:b;́x=1" }]] }))
+// `name()` and `describe()`. A value outside the NameInput schema is a caller error: a TypeError whose message opens
+// `not a NameInput` is the declared answer to it, and anything else that is not a refusal is an escape.
+const P = (over: object = {}, rest: object = {}) => ({ package: { ecosystem: "npm", name: "x", version: "1", published: true, ...over }, use: { type: "package", version: true, ...(rest as any).use }, ...("subpath" in rest ? { subpath: (rest as any).subpath } : {}) })
+const named = (label: string, value: () => unknown) =>
+  run(label, () => {
+    try {
+      return m.name(value())
+    } catch (e: any) {
+      if (e instanceof TypeError && e.message.startsWith("not a NameInput")) return "caller error"
+      throw e
+    }
+  })
+for (const [label, value] of Object.entries({ null: null, undefined: undefined, number: 5, bigint: 1n, string: "x", array: [], "empty object": {}, function: () => 1, "deep array": deep, cyclic: cyc, symbol: Symbol("x") })) named(`name ${label}`, () => value)
+for (const field of ["ecosystem", "name", "version"]) for (const [label, value] of [["lone surrogate", "\ud800"], ["NUL", "\0"], ["deep array", deep], ["String object", new String("npm")], ["undefined", undefined], ["bigint", 1n]] as const) named(`name package.${field} ${label}`, () => P({ [field]: value }))
+named("name subpath lone surrogate", () => P({}, { subpath: "\ud800", use: { subpath: true } }))
+named("name folder lone surrogate", () => ({ folder: { name: "\ud800" }, use: { type: "folder" } }))
+named("name origin lone surrogate", () => ({ folder: { name: "x", origin: "https://a.b/\ud800" }, use: { type: "folder", origin: true } }))
+for (const type of ["__proto__", "constructor", "toString", "hasOwnProperty"]) named(`name use.type ${type}`, () => ({ folder: { name: "x" }, use: { type } }))
+named("name __proto__ member", () => JSON.parse('{"__proto__":{"folder":{"name":"x"}},"use":{"type":"folder"}}'))
+named("name inherited use", () => Object.create({ folder: { name: "x" }, use: { type: "folder" } }))
+named("name inherited flag", () => ({ folder: { name: "x", origin: "https://a.b/c" }, use: Object.assign(Object.create({ origin: true }), { type: "folder" }) }))
+named("in-memory-name getter toggles", () => { let n = 0; return { package: { get ecosystem() { return ["npm", "npm"][n++] ?? "npm/@a" }, name: "x", published: true }, use: { type: "package" } } })
+named("in-memory-name getter throws a string", () => ({ folder: { name: "x" }, get use() { return { get type() { return "folder" } } } }))
+for (const s of ["", "ref:", "ref:folder:\ud800", "ref:pkg:npm/\ud800@1", "ref:pkg:npm/x@", "ref:pkg:npm/x@1/", "ref:__proto__:a", "ref:constructor:a", "ref:pkg:@/@", "ref:folder:a;origin="]) run(`describe ${JSON.stringify(s)}`, () => m.describe(s))
+run("ill-typed describe null", () => m.describe(null))
 if (!browser) {
   const good = ROOT + "spec"
   const text = readFileSync(join(good, "ref-id.json"))

@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: Apache-2.0
+// Hostile input for `name()` and `describe()`, through every implementation's `--name` and `--describe`.
+//
+//   node naming.mjs corpus [count] [seed]     default 20000 1
+//   node naming.mjs timing [sizes…]           default 100000 1000000
+//
+// `corpus` draws every field of a NameInput from hostile atoms and ends with one verdict line per question:
+//   agreement   an implementation answers `name()` or `describe()` differently from the TypeScript reference.
+//               A package refused by one side only is an edge when the refusing side also parses the
+//               identifier the other side built as `malformed` — the Package URL validators part there
+//   collision   two inputs whose package facts differ give one identifier. A folder is left out: its whole
+//               locator is its name, so name `a` with subpath `b` and name `a/b` meet by declared rule
+//   read-back   `describe()` of the identifier `name()` built does not return the package facts it was given
+//   crash       an implementation exited non-zero or printed fewer rows than it read
+// `timing` pumps one field per generator and flags cost or output growing faster than the input.
+// Exit 1 when any verdict is not `none`.
+
+import { spawn } from "node:child_process"
+import { ROOT, escape, ports } from "./ports.mjs"
+
+const [mode = "corpus", ...rest] = process.argv.slice(2)
+const launchers = (flag) =>
+  ports("parse", { browser: true }).map(([name, command, args]) => {
+    const kept = args.filter((a) => a !== "--parse" && a !== "--canonical")
+    return [name, command, [...kept, ...(flag === "--parse" ? (name === "swift" ? ["--parse"] : []) : [flag])]]
+  })
+const run = (command, args, input) =>
+  new Promise((resolve) => {
+    const start = process.hrtime.bigint()
+    const child = spawn(command, args, { cwd: ROOT, stdio: ["pipe", "pipe", "pipe"] })
+    const timer = setTimeout(() => child.kill("SIGKILL"), Number(process.env.TIMEOUT ?? 60) * 1000)
+    const out = []
+    let err = ""
+    child.stdout.on("data", (chunk) => out.push(chunk))
+    child.stderr.on("data", (chunk) => (err += chunk))
+    child.stdin.on("error", () => {}) // a child that died early is reported by its exit, not by EPIPE
+    child.on("close", (code, signal) => {
+      clearTimeout(timer)
+      const seconds = Number(process.hrtime.bigint() - start) / 1e9
+      resolve({ code: code ?? signal, seconds, rows: Buffer.concat(out).toString("utf8").split("\n").filter(Boolean), err: err.slice(0, 200) })
+    })
+    child.stdin.end(input)
+  })
+const all = (flag, lines) => Promise.all(launchers(flag).map(async ([name, c, a]) => [name, await run(c, a, lines.join("\n") + "\n")]))
+let bad = 0
+const verdict = (question, found) => {
+  if (found.length) bad++
+  console.log(`verdict ${question}: ${found.length ? found.length : "none"}`)
+  for (const line of found.slice(0, 8)) console.log(`    ${line.slice(0, 420)}`)
+}
+
+if (mode === "corpus") {
+  const count = Number(rest[0] ?? 20000)
+  let state = Number(rest[1] ?? 1) >>> 0
+  const random = (n) => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    return Math.floor((state / 2 ** 32) * n)
+  }
+  const pick = (list) => list[random(list.length)]
+  const atoms = ["a", "x", "1", "/", "@", "?", "=", "&", "#", ";", ":", "%", "%2", "%2F", "%40", "%zz", "%00", "%C3", ".", "..", "-", "_", "+", " ", "\n", "\r", "\t", "\0", "\\", "\"", "\u0301", "\u200d", "\u202e", "\u2028", "\u20e3", "é", "😀", "ref:", "__proto__", "constructor"]
+  const hostile = (max) => Array.from({ length: 1 + random(max) }, () => pick(atoms)).join("")
+  const mixed = (good, max) => (random(3) ? pick(good) : random(2) ? pick(good) + hostile(2) : hostile(max))
+  const input = () => {
+    const isPackage = random(4) > 0
+    const value = { use: { type: isPackage ? "package" : "folder" } }
+    if (isPackage) {
+      value.package = { ecosystem: mixed(["npm", "pypi", "cargo", "github", "golang", "xpto"], 3), name: mixed(["x", "@a/x", "a/x", "x%401"], 5), published: true }
+      if (random(3)) value.package.version = mixed(["1", "1.0.0-b.1", "release%2F1", "1+b"], 4)
+    } else {
+      value.folder = { name: mixed(["x", "a/b", ".x"], 5) }
+      if (random(2)) value.folder.origin = mixed(["https://github.com/a/b", "git@github.com:a/b.git"], 3)
+    }
+    if (random(2)) value.subpath = mixed(["a.ts", "docs/a", "..a", "%2E%2E"], 5)
+    for (const flag of ["version", "subpath", "origin"]) if (random(4) > 0 && (flag === "subpath" ? value.subpath : value[value.use.type][flag])) value.use[flag] = true
+    return value
+  }
+  const values = Array.from({ length: count }, input)
+  const lines = values.map((v) => JSON.stringify(v))
+  const named = await all("--name", lines)
+  const crash = named.filter(([, r]) => r.code !== 0 || r.rows.length !== lines.length).map(([n, r]) => `${n} --name exit ${r.code}, ${r.rows.length}/${lines.length} rows ${r.err}`)
+  const idOf = (row) => (row.parts ? `ref:${row.parts.type}:${row.parts.locator}` + (row.parts.qualifiers ?? []).map(([k, v]) => `;${k}=${v}`).join("") : undefined)
+  const rows = Object.fromEntries(named.map(([n, r]) => [n, r.rows.map((l) => JSON.parse(l))]))
+  // Every identifier any implementation built, read back and re-parsed by all of them.
+  const built = [...new Set(Object.values(rows).flatMap((list) => list.map(idOf).filter(Boolean)))]
+  const at = new Map(built.map((id, i) => [id, i]))
+  const [described, parsed] = await Promise.all([all("--describe", built.map(escape)), all("--parse", built.map(escape))])
+  for (const [flag, list] of [["--describe", described], ["--parse", parsed]])
+    for (const [n, r] of list) if (r.code !== 0 || r.rows.length !== built.length) crash.push(`${n} ${flag} exit ${r.code}, ${r.rows.length}/${built.length} rows ${r.err}`)
+  const seen = Object.fromEntries(described.map(([n, r]) => [n, r.rows.map((l) => JSON.parse(l))]))
+  const status = Object.fromEntries(parsed.map(([n, r]) => [n, r.rows.map((l) => JSON.parse(l).status)]))
+  const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v)
+  const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b))
+  const agreement = []
+  const collision = []
+  const readBack = []
+  let edges = 0
+  const accepted = {}
+  for (const name of Object.keys(rows)) {
+    const owner = new Map()
+    accepted[name] = 0
+    values.forEach((value, i) => {
+      const [mine, theirs] = [rows[name][i], rows.typescript[i]]
+      if (!same(mine, theirs)) {
+        const refuser = mine.refusal ? name : "typescript"
+        const id = idOf(mine) ?? idOf(theirs)
+        if (name !== "typescript-browser" && value.use.type === "package" && id && status[refuser][at.get(id)] === "malformed") edges++
+        else agreement.push(`${name} name ${lines[i]} → ${JSON.stringify(mine)} vs ${JSON.stringify(theirs)}`)
+      }
+      const id = idOf(mine)
+      if (!id) return
+      accepted[name]++
+      if (value.use.type !== "package") return
+      const { ecosystem, name: item, version } = value.package
+      const facts = { type: "package", package: { ecosystem, name: item, ...(value.use.version ? { version } : {}) }, ...(value.use.subpath ? { subpath: value.subpath } : {}) }
+      const key = JSON.stringify(facts)
+      if ((owner.get(id) ?? key) !== key) collision.push(`${name} ${JSON.stringify(id)} ← ${owner.get(id)} and ${key}`)
+      owner.set(id, key)
+      // The line protocol reads `\n` and `\r` as escapes, so an identifier holding a backslash is not the one sent.
+      if (!id.includes("\\") && !same(seen[name][at.get(id)], facts)) readBack.push(`${name} ${JSON.stringify(id)} → ${JSON.stringify(seen[name][at.get(id)])} from ${key}`)
+    })
+    seen[name].forEach((mine, i) => {
+      if (same(mine, seen.typescript[i])) return
+      if (name !== "typescript-browser" && status[name][i] !== status.typescript[i]) edges++
+      else agreement.push(`${name} describe ${JSON.stringify(built[i])} → ${JSON.stringify(mine)} vs ${JSON.stringify(seen.typescript[i])}`)
+    })
+  }
+  console.log(`inputs ${count}, accepted ${JSON.stringify(accepted)}, identifiers ${built.length}, package-url edges ${edges}`)
+  verdict("agreement", agreement)
+  verdict("collision", collision)
+  verdict("read-back", readBack)
+  verdict("crash", crash)
+} else {
+  const sizes = (rest.length ? rest : ["100000", "1000000"]).map(Number)
+  const pk = (over, subpath) => JSON.stringify({ package: { ecosystem: "npm", name: "x", version: "1", published: true, ...over }, ...(subpath === undefined ? {} : { subpath }), use: { type: "package", version: true, ...(subpath === undefined ? {} : { subpath: true }) } })
+  const fo = (folder, subpath) => JSON.stringify({ folder: { name: "x", ...folder }, ...(subpath === undefined ? {} : { subpath }), use: { type: "folder", ...(folder.origin ? { origin: true } : {}), ...(subpath === undefined ? {} : { subpath: true }) } })
+  const rep = (s, n) => s.repeat(Math.floor(n / s.length))
+  const generators = {
+    ecosystemLetters: ["--name", (n) => pk({ ecosystem: rep("a", n) + "!" })],
+    nameSegments: ["--name", (n) => pk({ name: rep("a/", n) + "@" })],
+    nameAccepted: ["--name", (n) => pk({ name: rep("a", n) })],
+    nameUnicode: ["--name", (n) => pk({ name: rep("é", n) })],
+    versionLetters: ["--name", (n) => pk({ version: rep("a", n) + "/" })],
+    versionPercent: ["--name", (n) => pk({ version: rep("%61", n) })],
+    subpathDots: ["--name", (n) => pk({}, rep(".", n) + "/..")],
+    subpathEmptySegments: ["--name", (n) => pk({}, rep("/", n) + "..")],
+    subpathTriples: ["--name", (n) => pk({}, rep(".../", n) + "..")],
+    subpathAccepted: ["--name", (n) => pk({}, rep("a/", n) + "b")],
+    folderSegments: ["--name", (n) => fo({ name: rep("..a/", n) + ".." })],
+    folderOriginDots: ["--name", (n) => fo({ origin: "https://" + rep("a.", n) + "!" })],
+    folderOriginSegments: ["--name", (n) => fo({ origin: "https://example.com/" + rep("a/", n) + "b.git" })],
+    unknownMembers: ["--name", (n) => JSON.stringify({ use: { type: "folder" }, folder: { name: "x" }, ...Object.fromEntries(Array.from({ length: Math.floor(n / 12) }, (_, i) => ["k" + i, 1])) })],
+    deepMember: ["--name", (n) => `{"use":{"type":"folder"},"folder":{"name":${rep("[", n / 2)}${rep("]", n / 2)}}}`],
+    describeSlashAts: ["--describe", (n) => "ref:pkg:npm/" + rep("@a/", n) + "x@1"],
+    describeSegments: ["--describe", (n) => "ref:pkg:npm/x@1/" + rep("a/", n) + "b"],
+    describeAts: ["--describe", (n) => "ref:pkg:npm/x" + rep("@", n)],
+    describeFolder: ["--describe", (n) => "ref:folder:" + rep("a/", n) + "b"],
+  }
+  const longest = (v) => (typeof v === "string" ? Buffer.byteLength(v) : v && typeof v === "object" ? Math.max(0, ...Object.values(v).map(longest)) : 0)
+  const startup = {}
+  for (const flag of ["--name", "--describe"]) for (const [n, c, a] of launchers(flag)) startup[n + flag] = (await run(c, a, (flag === "--name" ? fo({}) : "ref:folder:a") + "\n")).seconds
+  const [slow, big, dead] = [[], [], []]
+  for (const [generator, [flag, make]] of Object.entries(generators)) {
+    const cells = []
+    for (const [name, command, args] of launchers(flag)) {
+      const seconds = []
+      let row
+      for (const n of sizes) {
+        const line = make(n)
+        const r = await run(command, args, line + "\n")
+        seconds.push(r.code === "SIGKILL" ? Infinity : Math.max(r.seconds - startup[name + flag], 0))
+        // `--name` exits 1 after a line outside the schema, having printed its row; anything else is a death.
+        row = r.rows[0]
+        if (row === undefined || !(r.code === 0 || (r.code === 1 && row.includes('"threw"')))) dead.push(`${name} ${generator} n=${n} exit ${r.code} ${r.err}`)
+        else {
+          const ratio = longest(JSON.parse(row)) / Buffer.byteLength(line)
+          if (ratio > 3) big.push(`${name} ${generator} n=${n} out×${ratio.toFixed(1)}`)
+        }
+      }
+      const growth = seconds.at(-1) / Math.max(seconds.at(-2), 0.05)
+      if (growth > 3 * (sizes.at(-1) / sizes.at(-2))) slow.push(`${name} ${generator} ×${growth.toFixed(0)}`)
+      const kind = row === undefined ? "none" : (Object.keys(JSON.parse(row) ?? { null: 0 }).join("+") || "?")
+      cells.push(`${name}=${seconds.at(-1).toFixed(2)}s[${kind.slice(0, 18)}]`)
+    }
+    console.log(`${generator.padEnd(22)} n=${sizes.at(-1)} ${cells.join(" ")}`)
+  }
+  verdict("super-linear", slow)
+  verdict("amplification", big)
+  verdict("crash", dead)
+}
+process.exitCode = bad ? 1 : 0

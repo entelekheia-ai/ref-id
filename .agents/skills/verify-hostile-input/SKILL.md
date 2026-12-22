@@ -16,7 +16,7 @@ stand; it repairs nothing and records nothing beyond the report it produces.
 The differential (`npm run test:differential`) already proves the implementations agree on every input
 the vectors name. This skill asks a different question: what an attacker who controls the input can make
 each implementation do. The attacker controls identifier strings given to `parse`, `serialise`,
-`canonical_identifier` and the relations; the parts given to `build`; the envelope given to
+`canonical_identifier` and the relations; the parts given to `build`; the facts given to `name`; the envelope given to
 `validate_envelope`; the values given to `canonicalise` and `digest`; and a specification file given to
 `load_spec_from`. The attacker does not control the embedded specification.
 
@@ -49,6 +49,7 @@ node $A/compare.mjs $S/vectors.txt
 node $A/compare.mjs $S/marks.txt --browser
 node $A/compare.mjs $S/fuzz.txt
 node $A/compare.mjs $S/pairs.txt --pairs
+node $A/naming.mjs corpus 20000 1
 ```
 
 `marks` glues a combining mark, a zero-width joiner and a keycap to every separator — the corpus that
@@ -56,7 +57,11 @@ catches an engine matching by grapheme cluster instead of by Unicode scalar. `fu
 string the vectors carry; quote the seed beside any finding it produced, so it can be regenerated. Change
 the seeds on a later run: the same seed reads the same corpus.
 
-Each run ends with a verdict line, and the verdict decides what happens next:
+`naming.mjs corpus` is the one that calls `name()` and `describe()`: it draws every field of a `NameInput` from
+hostile atoms and prints four verdicts of its own — agreement, collision, read-back, crash — each `none` or a
+count, and any count is a candidate. Its last argument is the seed.
+
+Each `compare.mjs` run ends with a verdict line, and the verdict decides what happens next:
 
 | Verdict | Do |
 |---|---|
@@ -117,6 +122,7 @@ change introduces an input shape none of them builds — the batteries grow with
 
 ```sh
 node $A/timing.mjs all
+node $A/naming.mjs timing
 node $A/backtrack.mjs
 (cd python && uv run python ../$A/backtrack.py)
 ```
@@ -216,7 +222,7 @@ anyone implements it.
 - [ ] The four corpora ran through `compare.mjs`, the seeds are in the report, and every group outside the
       known edges was reproduced or dismissed with its reason
 - [ ] All five crash batteries ran; every `ESCAPE`, abort or `SIGNAL` outside an `in-memory-…` case is a finding
-- [ ] `timing.mjs all` and both backtracking searches ran, and their verdict lines are in the report
+- [ ] `timing.mjs all`, `naming.mjs timing` and both backtracking searches ran, and their verdict lines are in the report
 - [ ] Every finding carries a pasteable reproduction, a severity, introduced-or-predates and a fix
 - [ ] Every cell of the class table is filled — found, clean with what ran, or not checked with why
 - [ ] No scratch file was written into the repository and `git stash` was never used
@@ -237,4 +243,4 @@ regression test for the last thing it found. Remove one only when the input shap
 scheme.
 
 Verified against: Node 26, Rust stable, Swift 6 (Command Line Tools), CPython 3.14 and 3.11 through `uv`,
-spec 1.6.0, 2026-09-28.
+spec 1.7.0, 2026-12-22.
