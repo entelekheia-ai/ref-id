@@ -127,6 +127,7 @@ Add two modes to this port's line-protocol entry point, beside `--pairs`:
 - Observation: a tool that runs commands "in the project directory" runs them in the main checkout, not in
   this worktree; the first gate run reported 0 failures from the wrong tree. Every gate of this run is run
   through the shell in the worktree.
+  > Promoted to learning on 2026-12-17
 - Reviewed: cd4399e..d424677 (Tracks 1–5), two `ref-id-reviewer` runs split by implementation.
 - Observation: the describe vectors `ref:pkg:npm/x@1.0.0%2Bb` and `ref:pkg:npm/x@` turned
   `npm run test:differential` from 0 to 930 disagreements: Rust canonicalises `%2B` in a version differently

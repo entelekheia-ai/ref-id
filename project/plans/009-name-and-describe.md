@@ -248,7 +248,7 @@ The caller reruns each gate and compares counts with the report.
 - [x] **Track 8 — Docs and release.** Update `docs/reference/` (including the caller's duty to normalise an origin), `docs/how-to/mint-an-identifier.md`,
   `docs/how-to/identify-a-file.md` and the Step 3 table of `.agents/skills/identify/SKILL.md`; add the
   `.changeset/*.md`. Main loop.
-- [ ] Run `/vibe-ops:close-plan` — retrospective against the goals, the demotion check, the tracking
+- [x] Run `/vibe-ops:close-plan` — retrospective against the goals, the demotion check, the tracking
       issue closed. The plan file itself is kept. Stays unchecked until the plan is actually closed; a
       track list that is otherwise complete but has this box open is not finished.
 
@@ -390,23 +390,66 @@ disjoint files, and Tracks 1–5 merge together. Track 6 depends on 2–5; Track
   Source: purl-spec, Clause 5, 5.6.2, in its lowercase form.
   Date / Author: 2026-12-22 / Danilo Borges (maintainer)
 
+- Decision: Aligning what the four implementations accept as a Package URL, encoded and empty version pieces
+  included, moves to Plan-010, with
+  [entelekheia-ai/ref-id#64](https://github.com/entelekheia-ai/ref-id/issues/64) (validity) and
+  [entelekheia-ai/ref-id#54](https://github.com/entelekheia-ai/ref-id/issues/54) (canonical form). It closes the
+  question this plan parked in Track 6; the `describe` vectors removed for it return with that work.
+  Rationale: the divergence predates this plan and is a rule about `parse()`, which this plan does not change.
+  Date / Author: 2026-12-22 / Danilo Borges (maintainer)
+
 ## Outcomes & Retrospective
 
-*Nothing yet — the plan has not started.*
+Shipped in [entelekheia-ai/ref-id#63](https://github.com/entelekheia-ai/ref-id/pull/63), merged as `e142b63`.
+Goal by goal:
+
+- **Declared in the specification** — done. `spec/ref-id.json` 1.7.0 carries the `naming` key, two `openRPC`
+  methods, the refusal and observation codes and one vector group per function; the generators emit both
+  operations for every port.
+- **Implemented in the four implementations** — done, each behind its own gate: 460 TypeScript tests, 825
+  Python, 1270 Swift conformance checks and the Rust workspace, with no failure at the last commit.
+- **Round trip** — done. Every non-null `describe` vector carries the parts `name()` must return. The last
+  review also generated 80 000 inputs per implementation and found no two inputs sharing an identifier and
+  no accepted input `describe()` failed to read back.
+- **The `identify` skill calls `name()`** — done. `folderCorpus` and the assembly are gone, and the 41 golden
+  outputs recorded before the switch did not change; three golden refusals were added.
+- **A changeset ships the operations** — written and merged; the release itself had not been cut at closure.
+
+Success criteria: `vibe-ops check`, the four suites, the identify goldens and the differential (311
+identifiers, 96 721 pairs and 4 017 `name()` inputs, 0 disagreements) all passed. Two promises were not kept
+as written:
+
+- **The import-level check was never built.** The criterion asked for a check, with a decoy, that no IO enters
+  the modules holding both functions. No track owned it, so no track built it, and its absence surfaced only
+  at closure. It was run once then, outside the repository: the four modules were clean and a decoy import in
+  each was caught. Only the browser build has a standing gate, `scripts/check-browser-purity.mjs`.
+- **The `verify-hostile-input` skill was not run in Track 6.** Hostile input was covered another way: a seeded
+  corpus and 38 lines outside the schema in the differential, probes in the reviews, and timings on 200 KB
+  fields (at most 0.13 s).
+
+**Added mid-plan:** the Package URL rule applied to each package field, `ecosystem` included. The plan had
+left separators inside a value to the caller; the maintainer reversed that on 2026-12-22, because `build()`
+cannot tell which field a `/` came from and two different inputs gave one identifier.
+
+**Predictions that were wrong:** the plan expected agreement to follow from the shared vectors. The naming
+pass of the differential found the ports split four ways on input outside the schema, and the first exemption
+for Package URL differences was wide enough to hide a planted fault until it had to prove its cause.
+
+**Open, and who inherits it:**
+
+- Package URL agreement between the implementations — Plan-010.
+- A standing import check for the four modules — nobody yet; the maintainer decides whether it is worth a gate.
+- Minors, none blocking, detailed in dossier 001: the conformance runners skip `roundtrip` when a vector omits
+  it; JSON decoders of the line protocols differ on duplicate keys, lone surrogates and, in Swift, a leading
+  byte order mark; `pkg` admits NUL and U+202E in a subpath.
 
 ---
 
 ## Open questions
 
-- **Parse divergence on encoded and empty version pieces (Track 6).** The canonical form of
-  `ref:pkg:npm/x@1.0.0%2Bb` is `+` in TypeScript and Swift and `%2B` in Rust and Python; `ref:pkg:npm/x@` is
-  malformed in Swift alone and `ref:pkg:npm/x@1/` in Rust alone. The divergence predates this plan; the
-  describe vectors that exposed it were removed so the differential stays green, and the measured values are
-  recorded in `docs/reference/implementation-differences.md`. Aligning the four parsers is outside this plan.
-  Open for the maintainer: whether a separate task aligns them and restores the vectors.
-- **Idiomatic shape per port.** How each language spells the result: a TypeScript discriminated union,
-  a Rust `Result<Named, Refusal>` behind a type alias, a Python dataclass or tagged union, a Swift enum.
-  Track 1 proposes it with the schemas; each port track confirms it against its gate.
+None. The parse divergence moved to Plan-010 (Decision Log, 2026-12-22). The shape of the result in each
+language was settled by its port: a discriminated union in TypeScript, `Result<Named, Refusal>` in Rust, a
+union of two dataclasses in Python, an enum in Swift.
 
 ## Related
 
