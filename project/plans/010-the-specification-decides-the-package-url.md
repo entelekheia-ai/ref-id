@@ -168,6 +168,7 @@ The changeset lists them.
 |---|---|---|
 | repeated qualifier key | `npm/x@1?a=1&a=2` | all four |
 | a raw control, invisible or text-reordering character, anywhere in the locator | U+202E in a name | all four |
+| of which, in ordinary file names: U+200D joins a composed emoji and U+200C or U+200D is part of Persian and Hindi spelling. In the subpath such a file has no spelling left | `npm/x@1/👨‍👩‍👧.png`, `npm/x@1/می‌خواهم.txt` | all four |
 | a second raw `@` in the version, or a raw `@` in the qualifiers of an unversioned package | `npm/x@1@2`, `npm/x?a=b@c` | all four |
 | `.` or `..` as a namespace segment or name | `npm/a/%2E%2E/x@1` | all four |
 | `.` or `..` in the subpath | `npm/x@1/../b` | TypeScript, Swift, Python |
