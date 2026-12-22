@@ -7,12 +7,15 @@
 // `corpus` draws every field of a NameInput from hostile atoms and ends with one verdict line per question:
 //   agreement   an implementation answers `name()` or `describe()` differently from the TypeScript reference.
 //               A package refused by one side only is an edge when the refusing side also parses the
-//               identifier the other side built as `malformed` — the Package URL validators part there
+//               identifier the other side built as `malformed`, and that identifier is not a plain one — the
+//               Package URL validators part there. Every edge is counted by implementation and ecosystem: read
+//               the `edge` lines, since a verdict cannot judge them
 //   collision   two inputs whose package facts differ give one identifier. A folder is left out: its whole
 //               locator is its name, so name `a` with subpath `b` and name `a/b` meet by declared rule
 //   read-back   `describe()` of the identifier `name()` built does not return the package facts it was given
 //   crash       an implementation exited non-zero or printed fewer rows than it read
-// `timing` pumps one field per generator and flags cost or output growing faster than the input.
+// `timing` pumps one field per generator, at two sizes or more, and flags cost or output growing faster than the
+// input. Growth past 1.5 times the size growth is timed again at twice the largest size before it is reported.
 // Exit 1 when any verdict is not `none`.
 
 import { spawn } from "node:child_process"
@@ -63,15 +66,17 @@ if (mode === "corpus") {
   const input = () => {
     const isPackage = random(4) > 0
     const value = { use: { type: isPackage ? "package" : "folder" } }
-    if (isPackage) {
-      value.package = { ecosystem: mixed(["npm", "pypi", "cargo", "github", "golang", "xpto"], 3), name: mixed(["x", "@a/x", "a/x", "x%401"], 5), published: true }
+    // Now and then the block that was not chosen is there too, or the one that was is not.
+    if (isPackage ? random(40) > 0 : random(3) === 0) {
+      value.package = { ecosystem: mixed(["npm", "pypi", "cargo", "github", "golang", "xpto"], 3), name: mixed(["x", "@a/x", "a/x", "x%401"], 5), published: random(3) > 0 }
       if (random(3)) value.package.version = mixed(["1", "1.0.0-b.1", "release%2F1", "1+b"], 4)
-    } else {
+    }
+    if (isPackage ? random(6) === 0 : random(40) > 0) {
       value.folder = { name: mixed(["x", "a/b", ".x"], 5) }
       if (random(2)) value.folder.origin = mixed(["https://github.com/a/b", "git@github.com:a/b.git"], 3)
     }
     if (random(2)) value.subpath = mixed(["a.ts", "docs/a", "..a", "%2E%2E"], 5)
-    for (const flag of ["version", "subpath", "origin"]) if (random(4) > 0 && (flag === "subpath" ? value.subpath : value[value.use.type][flag])) value.use[flag] = true
+    for (const flag of ["version", "subpath", "origin"]) if (random(4) > 0 && ((flag === "subpath" ? value.subpath : value[value.use.type]?.[flag]) || random(30) === 0)) value.use[flag] = true
     return value
   }
   const values = Array.from({ length: count }, input)
@@ -93,7 +98,22 @@ if (mode === "corpus") {
   const agreement = []
   const collision = []
   const readBack = []
-  let edges = 0
+  const edges = {}
+  // An edge is a Package URL one validator accepts and another calls malformed, on an identifier that holds something
+  // unusual. A difference of any other kind, or on a plain identifier, is a disagreement — except the one plain edge
+  // `docs/reference/implementation-differences.md` measures: the Rust crate refuses a namespace on `cargo` and `pypi`.
+  const PLAIN = /^ref:pkg:[a-z]+(?:\/[a-z0-9.-]+)+(?:@[A-Za-z0-9.-]+(?:\/[a-z0-9.-]+)*)?$/
+  const isEdge = (name, id, i) => {
+    const pair = [status[name][i], status.typescript[i]]
+    if (name === "typescript-browser" || !id.startsWith("ref:pkg:") || !pair.includes("ok") || !pair.includes("malformed")) return false
+    if (PLAIN.test(id) && !(name === "rust" && pair[0] === "malformed" && /^ref:pkg:(?:cargo|pypi)\/[^/@]+\/[^/@]+/.test(id))) return false
+    const key = `${name} ${pair[0] === "ok" ? "accepts" : "refuses"} ${/^ref:pkg:(npm|pypi|cargo|github|golang|xpto)\//.exec(id)?.[1] ?? "other"}`
+    edges[key] = (edges[key] ?? 0) + 1
+    return true
+  }
+  // The line protocol reads `\\n` and `\\r` as escapes, so an identifier holding either as text cannot be sent.
+  const sendable = (id) => !/\\[nr]/.test(id)
+  let unsent = 0
   const accepted = {}
   for (const name of Object.keys(rows)) {
     const owner = new Map()
@@ -101,10 +121,11 @@ if (mode === "corpus") {
     values.forEach((value, i) => {
       const [mine, theirs] = [rows[name][i], rows.typescript[i]]
       if (!same(mine, theirs)) {
-        const refuser = mine.refusal ? name : "typescript"
         const id = idOf(mine) ?? idOf(theirs)
-        if (name !== "typescript-browser" && value.use.type === "package" && id && status[refuser][at.get(id)] === "malformed") edges++
-        else agreement.push(`${name} name ${lines[i]} → ${JSON.stringify(mine)} vs ${JSON.stringify(theirs)}`)
+        const oneRefused = (mine.refusal === "out-of-format") !== (theirs.refusal === "out-of-format")
+        if (id && !sendable(id)) unsent++
+        else if (!(value.use.type === "package" && oneRefused && id && isEdge(name, id, at.get(id))))
+          agreement.push(`${name} name ${lines[i]} → ${JSON.stringify(mine)} vs ${JSON.stringify(theirs)}`)
       }
       const id = idOf(mine)
       if (!id) return
@@ -115,22 +136,25 @@ if (mode === "corpus") {
       const key = JSON.stringify(facts)
       if ((owner.get(id) ?? key) !== key) collision.push(`${name} ${JSON.stringify(id)} ← ${owner.get(id)} and ${key}`)
       owner.set(id, key)
-      // The line protocol reads `\n` and `\r` as escapes, so an identifier holding a backslash is not the one sent.
-      if (!id.includes("\\") && !same(seen[name][at.get(id)], facts)) readBack.push(`${name} ${JSON.stringify(id)} → ${JSON.stringify(seen[name][at.get(id)])} from ${key}`)
+      if (sendable(id) && !same(seen[name][at.get(id)], facts)) readBack.push(`${name} ${JSON.stringify(id)} → ${JSON.stringify(seen[name][at.get(id)])} from ${key}`)
     })
     seen[name].forEach((mine, i) => {
-      if (same(mine, seen.typescript[i])) return
-      if (name !== "typescript-browser" && status[name][i] !== status.typescript[i]) edges++
-      else agreement.push(`${name} describe ${JSON.stringify(built[i])} → ${JSON.stringify(mine)} vs ${JSON.stringify(seen.typescript[i])}`)
+      if (!sendable(built[i]) || same(mine, seen.typescript[i])) return
+      if (!isEdge(name, built[i], i)) agreement.push(`${name} describe ${JSON.stringify(built[i])} → ${JSON.stringify(mine)} vs ${JSON.stringify(seen.typescript[i])}`)
     })
   }
-  console.log(`inputs ${count}, accepted ${JSON.stringify(accepted)}, identifiers ${built.length}, package-url edges ${edges}`)
+  console.log(`inputs ${count}, accepted ${JSON.stringify(accepted)}, identifiers ${built.length}, not sendable ${unsent}`)
+  for (const key of Object.keys(edges).sort()) console.log(`edge ${key}: ${edges[key]}`)
   verdict("agreement", agreement)
   verdict("collision", collision)
   verdict("read-back", readBack)
   verdict("crash", crash)
 } else {
   const sizes = (rest.length ? rest : ["100000", "1000000"]).map(Number)
+  if (sizes.length < 2) {
+    console.error("usage: naming.mjs timing <size> <larger size> […] — growth needs two sizes")
+    process.exit(2)
+  }
   const pk = (over, subpath) => JSON.stringify({ package: { ecosystem: "npm", name: "x", version: "1", published: true, ...over }, ...(subpath === undefined ? {} : { subpath }), use: { type: "package", version: true, ...(subpath === undefined ? {} : { subpath: true }) } })
   const fo = (folder, subpath) => JSON.stringify({ folder: { name: "x", ...folder }, ...(subpath === undefined ? {} : { subpath }), use: { type: "folder", ...(folder.origin ? { origin: true } : {}), ...(subpath === undefined ? {} : { subpath: true }) } })
   const rep = (s, n) => s.repeat(Math.floor(n / s.length))
@@ -176,8 +200,14 @@ if (mode === "corpus") {
           if (ratio > 3) big.push(`${name} ${generator} n=${n} out×${ratio.toFixed(1)}`)
         }
       }
-      const growth = seconds.at(-1) / Math.max(seconds.at(-2), 0.05)
-      if (growth > 3 * (sizes.at(-1) / sizes.at(-2))) slow.push(`${name} ${generator} ×${growth.toFixed(0)}`)
+      // A small time is mostly noise, so a suspicion is confirmed where the cost is large enough to read: doubling the
+      // input doubles a linear cost and quadruples a quadratic one.
+      const growth = seconds.at(-1) / Math.max(seconds.at(-2), 0.01)
+      if (growth > 1.5 * (sizes.at(-1) / sizes.at(-2))) {
+        const again = await run(command, args, make(2 * sizes.at(-1)) + "\n")
+        const doubled = (again.code === "SIGKILL" ? Infinity : again.seconds - startup[name + flag]) / seconds.at(-1)
+        if (!(doubled <= 3)) slow.push(`${name} ${generator} ×${growth.toFixed(0)}, then ×${doubled.toFixed(1)} for ×2`)
+      }
       const kind = row === undefined ? "none" : (Object.keys(JSON.parse(row) ?? { null: 0 }).join("+") || "?")
       cells.push(`${name}=${seconds.at(-1).toFixed(2)}s[${kind.slice(0, 18)}]`)
     }

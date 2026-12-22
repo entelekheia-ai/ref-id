@@ -59,7 +59,8 @@ the seeds on a later run: the same seed reads the same corpus.
 
 `naming.mjs corpus` is the one that calls `name()` and `describe()`: it draws every field of a `NameInput` from
 hostile atoms and prints four verdicts of its own — agreement, collision, read-back, crash — each `none` or a
-count, and any count is a candidate. Its last argument is the seed.
+count, and any count is a candidate. Its last argument is the seed. Read its `edge` lines too: each counts the
+Package URLs one implementation accepts or refuses alone, by ecosystem, and no verdict judges them.
 
 Each `compare.mjs` run ends with a verdict line, and the verdict decides what happens next:
 
