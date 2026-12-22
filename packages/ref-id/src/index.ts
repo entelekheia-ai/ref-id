@@ -16,6 +16,7 @@ export { canonical, canonicalIdentifier, sameIdentifier } from "./canonical.ts"
 export { digest } from "./digest.ts"
 export { validateEnvelope } from "./envelope.ts"
 export { BuildError, DigestError, RefIdError, SerialiseError } from "./errors.ts"
+export { describe, name } from "./naming.ts"
 export { parse } from "./parse.ts"
 export { covers, relate, samePackage, verdict } from "./relations.ts"
 export { serialise } from "./serialise.ts"
@@ -25,15 +26,20 @@ export { canonicalise, loadSpec, SpecIntegrityError, SpecVersionError, type RefI
 export { loadSpecFrom } from "./spec.node.ts"
 export type {
   BuildParts,
+  Description,
   EnvelopeResult,
   Fragment,
   IdentifierOrParsed,
+  NameInput,
+  NameResult,
+  Named,
   NestedQualifierValue,
   Pair,
   ParsedFragment,
   ParseResult,
   ParseStatus,
   QualifierRelation,
+  Refusal,
   RelateResult,
   Relation,
   VerdictContent,

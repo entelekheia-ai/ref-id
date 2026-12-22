@@ -9,8 +9,16 @@
 // `covers(b, a)` and `relate`/`verdict` are the full result or `null`. Two lines per pair rather than a
 // separator, because the grammar admits a tab in a locator.
 
-use ref_id::{canonicalise, covers, parse, relate, same_identifier, same_package, serialise, verdict};
+use ref_id::{canonicalise, covers, describe, name, parse, NameInput, relate, same_identifier, same_package, serialise, verdict};
 use serde_json::Value;
+
+/// The JSON of a `NameResult`: a `Named`, or `{ "refusal": <code> }`.
+fn name_result_to_json(result: &ref_id::NameResult) -> Value {
+    match result {
+        Ok(named) => named.to_json(),
+        Err(refusal) => serde_json::json!({ "refusal": refusal.code }),
+    }
+}
 use std::io::BufRead;
 
 /// `\n` and `\r` escaped as `\\n` / `\\r` — the one escaping both protocols share.
@@ -74,6 +82,39 @@ fn run_pairs() -> i32 {
     0
 }
 
+/// `--name`: each line is the JSON text of a `NameInput`; the output is the canonical JSON of the `NameResult`.
+/// A line that is not a `NameInput` prints `{"threw": ...}`, as the default protocol does for an error.
+fn run_name() -> i32 {
+    let mut failures = 0;
+    for line in std::io::stdin().lock().lines() {
+        let line = line.unwrap();
+        let out = match serde_json::from_str::<Value>(&line).ok().and_then(|v| NameInput::from_json(&v)) {
+            Some(input) => name_result_to_json(&name(&input)),
+            None => {
+                failures += 1;
+                serde_json::json!({ "threw": "not a NameInput" })
+            }
+        };
+        println!("{}", canonicalise(&out).unwrap());
+    }
+    if failures == 0 {
+        0
+    } else {
+        1
+    }
+}
+
+/// `--describe`: each line is an identifier, escaped as in the default protocol; the output is the canonical
+/// JSON of the `Description`, or `null`.
+fn run_describe() -> i32 {
+    for line in std::io::stdin().lock().lines() {
+        let identifier = unescape(&line.unwrap());
+        let out = describe(&identifier).map(|d| d.to_json()).unwrap_or(Value::Null);
+        println!("{}", canonicalise(&out).unwrap());
+    }
+    0
+}
+
 fn main() {
     // `--canonical` keeps the field the default protocol drops. The drop is deliberate: a locator's
     // validity belongs to the format, and the four purl libraries disagree at the edge, so the shared
@@ -83,6 +124,10 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let exit_code = if args.iter().any(|a| a == "--pairs") {
         run_pairs()
+    } else if args.iter().any(|a| a == "--name") {
+        run_name()
+    } else if args.iter().any(|a| a == "--describe") {
+        run_describe()
     } else {
         run_default(args.iter().any(|a| a == "--canonical"))
     };

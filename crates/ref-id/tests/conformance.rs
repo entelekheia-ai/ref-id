@@ -3,8 +3,16 @@
 // One assertion per conformance vector; the specification is the oracle, nothing here is hardcoded.
 // A field is compared through the canonical JSON serialisation of both sides.
 
-use ref_id::{build, canonical_identifier, canonicalise, covers, digest, load_spec, load_spec_from, parse, same_identifier, same_package, serialise, validate_envelope, BuildParts, FragmentParts, Pair, QualifierValue, RefIdError};
+use ref_id::{describe, name, NameInput, build, canonical_identifier, canonicalise, covers, digest, load_spec, load_spec_from, parse, same_identifier, same_package, serialise, validate_envelope, BuildParts, FragmentParts, Pair, QualifierValue, RefIdError};
 use serde_json::Value;
+
+/// The JSON of a `NameResult`: a `Named`, or `{ "refusal": <code> }`.
+fn name_result_to_json(result: &ref_id::NameResult) -> Value {
+    match result {
+        Ok(named) => named.to_json(),
+        Err(refusal) => serde_json::json!({ "refusal": refusal.code }),
+    }
+}
 
 fn build_parts(json: &Value) -> BuildParts {
     let mut qualifiers = Vec::new();
@@ -43,7 +51,7 @@ fn build_parts(json: &Value) -> BuildParts {
 #[test]
 fn every_vector_group_runs() {
     let spec = load_spec().unwrap();
-    let executed = ["parse", "canonical", "roundtrip", "build", "digest", "envelope", "comparison", "relate", "verdict", "canonicalisation"];
+    let executed = ["parse", "canonical", "roundtrip", "build", "digest", "envelope", "comparison", "relate", "verdict", "canonicalisation", "name", "describe"];
     let mut missing: Vec<String> = spec.vector_classes().into_iter().filter(|c| !executed.contains(&c.as_str())).collect();
     missing.sort();
     assert!(missing.is_empty(), "spec/ref-id.json declares vector groups this runner does not execute: {missing:?}");
@@ -226,4 +234,91 @@ fn dialect_measurement() {
     let spec = load_spec().unwrap();
     let unadapted = regex::Regex::new(spec.grammar_expression()).expect("the canonical expression must compile unchanged in the regex crate");
     assert!(!unadapted.is_match("ref:folder:acme-tools\n"), "the regex crate's $ must not match before a trailing newline (no adaptation needed)");
+}
+
+#[test]
+fn name_vectors() {
+    let spec = load_spec().unwrap();
+    for vector in spec.vectors("name") {
+        let label = vector["name"].as_str().unwrap_or("?");
+        let input = NameInput::from_json(&vector["input"]).unwrap_or_else(|| panic!("name: {label} — input unreadable"));
+        let got = name_result_to_json(&name(&input));
+        assert_eq!(canonicalise(&got).unwrap(), canonicalise(&vector["expect"]).unwrap(), "name: {label}");
+    }
+}
+
+#[test]
+fn name_input_outside_the_schema_is_unreadable() {
+    let ok = serde_json::json!({"package": {"ecosystem": "npm", "name": "x", "published": true}, "use": {"type": "package"}});
+    assert!(NameInput::from_json(&ok).is_some());
+    let cases = [
+        ("missing published", serde_json::json!({"package": {"ecosystem": "npm", "name": "x"}, "use": {"type": "package"}})),
+        ("published as string", serde_json::json!({"package": {"ecosystem": "npm", "name": "x", "published": "false"}, "use": {"type": "package"}})),
+        ("flag as number", serde_json::json!({"package": {"ecosystem": "npm", "name": "x", "published": true}, "use": {"type": "package", "version": 1}})),
+        ("missing use.type", serde_json::json!({"use": {}})),
+        ("missing package name", serde_json::json!({"package": {"ecosystem": "npm", "published": true}, "use": {"type": "package"}})),
+        ("top-level unknown member", serde_json::json!({"use": {"type": "package"}, "extra": 1})),
+        ("package unknown member", serde_json::json!({"package": {"ecosystem": "npm", "name": "x", "published": true, "extra": 1}, "use": {"type": "package"}})),
+        ("folder unknown member", serde_json::json!({"folder": {"name": "x", "extra": 1}, "use": {"type": "folder"}})),
+        ("use unknown member", serde_json::json!({"use": {"type": "folder", "extra": true}})),
+        ("use.type outside the enum", serde_json::json!({"use": {"type": "other"}})),
+        ("use.type not a string", serde_json::json!({"use": {"type": 5}})),
+        ("null", serde_json::Value::Null),
+        ("array", serde_json::json!([])),
+        ("subpath not a string", serde_json::json!({"subpath": 3, "use": {"type": "package"}})),
+        ("package.name array", serde_json::json!({"package": {"ecosystem": "npm", "name": ["x"], "published": true}, "use": {"type": "package"}})),
+        ("package.ecosystem number", serde_json::json!({"package": {"ecosystem": 1, "name": "x", "published": true}, "use": {"type": "package"}})),
+        ("package.version number", serde_json::json!({"package": {"ecosystem": "npm", "name": "x", "version": 1, "published": true}, "use": {"type": "package"}})),
+        ("package not an object", serde_json::json!({"package": "x", "use": {"type": "package"}})),
+        ("folder not an object", serde_json::json!({"folder": "x", "use": {"type": "folder"}})),
+        ("folder.name number", serde_json::json!({"folder": {"name": 1}, "use": {"type": "folder"}})),
+        ("folder.origin number", serde_json::json!({"folder": {"name": "x", "origin": 1}, "use": {"type": "folder"}})),
+        ("use not an object", serde_json::json!({"use": 1})),
+        ("use.version string", serde_json::json!({"use": {"type": "package", "version": "yes"}})),
+        ("use.subpath string", serde_json::json!({"use": {"type": "package", "subpath": "yes"}})),
+        ("use.origin string", serde_json::json!({"use": {"type": "folder", "origin": "yes"}})),
+    ];
+    for (label, value) in cases {
+        assert!(NameInput::from_json(&value).is_none(), "{label}");
+    }
+}
+
+/// The input `name()` would need to reproduce a description: its block, `published: true` for a package,
+/// its subpath, and each flag on exactly when its datum is present. Test code only, never public surface.
+fn derive_input(expect: &Value) -> Value {
+    let block = expect["type"].as_str().unwrap();
+    let mut input = serde_json::Map::new();
+    let mut flags = serde_json::Map::new();
+    flags.insert("type".into(), Value::String(block.into()));
+    let piece = &expect[block];
+    if block == "package" {
+        let mut p = piece.clone();
+        p["published"] = Value::Bool(true);
+        input.insert("package".into(), p);
+        flags.insert("version".into(), Value::Bool(piece.get("version").is_some()));
+    } else {
+        input.insert("folder".into(), piece.clone());
+        flags.insert("origin".into(), Value::Bool(piece.get("origin").is_some()));
+    }
+    if let Some(sub) = expect.get("subpath") {
+        input.insert("subpath".into(), sub.clone());
+    }
+    flags.insert("subpath".into(), Value::Bool(expect.get("subpath").is_some()));
+    input.insert("use".into(), Value::Object(flags));
+    Value::Object(input)
+}
+
+#[test]
+fn describe_vectors() {
+    let spec = load_spec().unwrap();
+    for vector in spec.vectors("describe") {
+        let label = vector["name"].as_str().unwrap_or("?");
+        let got = describe(vector["identifier"].as_str().unwrap()).map(|d| d.to_json()).unwrap_or(Value::Null);
+        assert_eq!(canonicalise(&got).unwrap(), canonicalise(&vector["expect"]).unwrap(), "describe: {label}");
+        if let Some(roundtrip) = vector.get("roundtrip") {
+            let input = NameInput::from_json(&derive_input(&vector["expect"])).unwrap();
+            let named = name(&input).unwrap_or_else(|r| panic!("describe roundtrip: {label} — refused {r:?}"));
+            assert_eq!(canonicalise(&named.parts.to_json()).unwrap(), canonicalise(roundtrip).unwrap(), "describe roundtrip: {label}");
+        }
+    }
 }

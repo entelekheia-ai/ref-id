@@ -164,6 +164,9 @@ gone.
   (`scripts/agent-hooks/git-read-only.mjs`); the rule holds without it.
 - **Stopping red is an acceptable outcome; getting green by weakening a check is not.** Do not edit a
   vector, skip a vector group, loosen an assertion or regenerate a generated file to make a gate pass.
+- **Never run a formatter over the tree** — `cargo fmt`, `swift-format`, `prettier`, `ruff format`. The
+  sources are not formatter-clean: `cargo fmt -p ref-id` rewrote 21 files nobody had changed (2026-12-17),
+  and the caller had to restore them by hand. Match the surrounding style in the lines you write.
 - **A brief that is wrong is a finding.** If the dossier or the specification claims something the code
   or the spec contradicts, stop on that point and cite the `file:line` you read.
 - **A gap is a ruling, not a stop.** When the brief and the spec are silent on something inside your own

@@ -210,7 +210,8 @@ Five facts about how it runs, none of them visible from the command:
 | `manifest-not-purl-mappable` | a Swift package is named by its source host and organisation, which the manifest never carries | pass `--type pkg --locator swift/<host>/<org>/<name>` |
 | `target-undeclared` | the corpus resolved; which declared name inside it is the target is still open | choose from `declaredNames`, or pass `--corpus` when the package itself is the target |
 | `uncovered-type` | the type parses and no validator owns its locator | go to Step 5, or choose a registered type |
-| `build-refused` | the grammar rejected a part; `part` names which | correct that segment |
+| `corpus-name-unusable` | the resolved name does not fit `dispatch.folder.pattern` | pass `--root <directory>`, or `--type folder --locator <name>/<path>` with a name that fits |
+| `build-refused` | a path segment the locator refuses (`#`, a space, `;`), so `part` is `locator`; or a part the grammar rejects; or another `name()` refusal, named in `because` | rename the file, or pass `--fragment` for the part after `#`; otherwise correct that segment |
 
 **A `folder` locator is a bare declared name, and its pattern admits no `@`.** `folder` reaches Step 1's
 version rule with nothing to place: it exists only where no manifest declares a name, so its subtree was

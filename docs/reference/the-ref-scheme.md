@@ -661,6 +661,77 @@ document model), a provenance marker (domain semantics, which belongs in `data`)
 
 State is a value on the relation, never a field of the node, and never a reason to prune.
 
+## Naming a package or a folder
+
+Two functions sit beside `build()` and `parse()`; both are pure functions of their argument and of the
+bundled specification's `naming` key. They read no disk beyond that specification, and no network or process.
+
+**`name(input)`** turns facts a caller already gathered into the parts `build()` takes. The input has a
+`package` block (`ecosystem`, `name`, `published`, optional `version`), a `folder` block (`name`, optional
+`origin`), an optional `subpath`, and `use`, which states the choice: `type` (`package` or `folder`) and the
+flags `version`, `subpath` and `origin`, each off when absent. It returns `{ parts, observations }` or
+`{ refusal }`:
+
+| Refusal, in the order checked | When |
+|---|---|
+| `block-missing` | `use.type` names a block the input does not carry |
+| `flag-without-datum` | a flag is on and its datum is absent; an empty string counts as absent |
+| `subpath-without-version` | a package subpath was asked for without a version |
+| `out-of-format` | a package field is outside its pattern (below), or `build()` refuses the assembled parts |
+
+Observations are facts about a successful result, in the order `package-unpublished`, `package-declared`
+(a folder was chosen while a package block is present) and `folder-without-origin`. The locator is the
+fields concatenated literally: `name()` does not normalise, so a caller **MUST** hand it an origin already in
+the `origin-url` form of the [location qualifiers](#location-qualifiers): `https://host/path`, lowercase ASCII
+throughout, no port, userinfo, dot segment, `.git` or trailing slash. An SSH remote such
+as `git@github.com:acme/handbook.git` is refused as `out-of-format`, not rewritten.
+
+An argument outside the `NameInput` schema — a missing required member, a member of the wrong type, an
+unknown member, `use.type` outside its two values — is a caller error, not a refusal: TypeScript throws a
+`TypeError`, and the Rust, Python and Swift readers refuse to construct the input.
+
+Each package field is checked before the pieces are joined, against the patterns in `naming.blocks.package.patterns`,
+because a joined locator no longer says which field a separator came from. As the
+[Package URL specification](https://github.com/package-url/purl-spec) requires, a separator inside a version or a
+name is percent-encoded, and `name()` never encodes on the caller's behalf. A field outside its pattern is refused as
+`out-of-format`:
+
+| Field | Refused | Hand over instead |
+|---|---|---|
+| `ecosystem` | anything but a lowercase letter followed by lowercase letters, digits, `.` and `-` | `npm`, `vscode-extension` |
+| `version` | a raw `/`, `@`, `?`, `=`, `&` or `#` | `release%2F1.0`, `x%401.0.0` |
+| `name` | the same, except the `@` opening a scope (`@acme/x`) and the `/` between a namespace and a name; so a leading, trailing or doubled `/`, and an `@x` with no name after the scope, are refused too | `x%401` |
+| `subpath` | a segment that is exactly `.` or `..` | the path from the package's root, as written: a subpath is never decoded, so `%2E%2E` is a file name |
+
+`name()` checks the form of an `ecosystem`, never a list: `xpto` is admitted. It does not adjust what it is given
+either, so `NPM` is refused, not lowercased.
+
+Only `name()` applies this rule. `parse()` and `build()` receive a locator already joined, and accept
+`ref:pkg:github/acme/x@release/1.0` as version `release` with the subpath `1.0`.
+
+**`describe(id)`** reads an identifier back into those facts, or returns null when it is not a well-formed
+`pkg` or `folder` identifier. It returns literal substrings: the package name keeps its namespace, and the
+version is split at the first `@` that is not at index 0 and not after a `/`. For a `folder` identifier the whole
+locator is the name: `describe()` never splits it into a name and a subpath, so `name()` followed by
+`describe()` gives back `handbook/docs/guide.md` as the folder's name, not `handbook` plus a subpath.
+
+```ts
+import { build, describe, name } from "@entelekheia/ref-id"
+
+const named = name({
+  folder: { name: "handbook", origin: "https://github.com/acme/handbook" },
+  subpath: "docs/guide.md",
+  use: { type: "folder", subpath: true, origin: true },
+})
+if ("parts" in named) console.log(build({ ...named.parts, fragment: "Setup" }))
+// ref:folder:handbook/docs/guide.md;origin=https://github.com/acme/handbook#Setup
+
+describe("ref:pkg:npm/left-pad@1.3.0/lib/index.js#leftPad")
+// { type: "package", package: { ecosystem: "npm", name: "left-pad", version: "1.3.0" }, subpath: "lib/index.js" }
+```
+
+The vector groups `name` and `describe` bind both; every implementation runs them.
+
 ## Extension points
 
 Four additions require no new identifier version: a **new locator type**, a **new qualifier key**, a **new
@@ -702,7 +773,7 @@ The file declares two identities and one digest, and they do different jobs.
 | Field | Today | Versions |
 |---|---|---|
 | `scheme` | `ref` | the URI scheme every identifier starts with |
-| `specVersion` | `1.6.0` | **the document** — its tables, its vectors, its canonicalisation |
+| `specVersion` | `1.7.0` | **the document** — its tables, its vectors, its canonicalisation |
 | `version.supported` | `[1]` | **the identifier** — which version slots this document defines |
 
 A consumer pins against `specVersion`. The two numbers move independently: an addition through an extension

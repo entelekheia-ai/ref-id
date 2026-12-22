@@ -646,3 +646,370 @@ test("a remote made with `git remote set-url --add` names the corpus and origin=
     }
   })
 })
+
+// ---------------------------------------------------------------- golden outputs
+//
+// Recorded from the script before `mint` was moved onto `name()` (Plan-009 Track 7): the identifiers it
+// mints are asserted by exact equality, so the switch cannot change one of them unseen. A case builds its
+// fixture under a HOME inside a throwaway directory and gives the subprocess a different temp directory,
+// so a machine-local `path=` hint reads `~/…` and never carries the temporary directory's name.
+
+interface Golden {
+  ref: string
+  private: string | undefined
+  public: string | undefined
+  nameFrom: string | undefined
+  originOmitted: string | undefined
+}
+
+function goldenOf(json: any): Golden {
+  return {
+    ref: json.ref,
+    private: json.variants?.private.ref,
+    public: json.variants?.public.ref,
+    nameFrom: json.nameFrom,
+    originOmitted: json.originOmitted,
+  }
+}
+
+function golden(
+  title: string,
+  build: (home: string, dir: string) => string[],
+  expected: Golden,
+  extraEnv: (home: string) => NodeJS.ProcessEnv = () => ({}),
+): void {
+  test(`golden: ${title}`, () => {
+    withTmp((dir) => {
+      const home = join(dir, "home")
+      const spoofTmp = join(dir, "spoof-tmp")
+      mkdirSync(home, { recursive: true })
+      mkdirSync(spoofTmp, { recursive: true })
+      const args = build(home, dir)
+      const result = run(args, baseEnv(home, { TMPDIR: spoofTmp, TMP: spoofTmp, TEMP: spoofTmp, ...extraEnv(home) }))
+      assert.equal(result.exitCode, 0, result.stdout)
+      assert.deepEqual(goldenOf(result.json), expected)
+    })
+  })
+}
+
+const NONE = { private: undefined, public: undefined, originOmitted: undefined }
+
+function repoWith(dir: string, name: string, remote: string | undefined, files: Record<string, string> = { "a.md": "x\n" }): string {
+  const repo = join(dir, name)
+  initRepo(repo, remote ? { remote } : {})
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(repo, file)), { recursive: true })
+    writeFileSync(join(repo, file), text)
+  }
+  if (remote) commitAll(repo)
+  return repo
+}
+
+golden(
+  "a package file the manifest ships is a pkg locator at the manifest's version",
+  (home) => {
+    const pkg = join(home, "pk")
+    mkdirSync(join(pkg, "lib"), { recursive: true })
+    writeFileSync(join(pkg, "package.json"), JSON.stringify({ name: "goldpkg", version: "1.2.3", files: ["lib"] }))
+    writeFileSync(join(pkg, "lib", "a.md"), "x\n")
+    return ["mint", "--path", join(pkg, "lib", "a.md"), "--fragment", "x"]
+  },
+  { ...NONE, ref: "ref:pkg:npm/goldpkg@1.2.3/lib/a.md#x", nameFrom: "manifest" },
+)
+
+golden(
+  "a file inside an npm package that npm would not ship is a folder locator named from the manifest",
+  (home) => {
+    const pkg = join(home, "pk")
+    mkdirSync(join(pkg, "lib"), { recursive: true })
+    writeFileSync(join(pkg, "package.json"), JSON.stringify({ name: "goldpkg", version: "1.2.3", files: ["lib"] }))
+    writeFileSync(join(pkg, "lib", "a.md"), "x\n")
+    writeFileSync(join(pkg, "outside.md"), "x\n")
+    return ["mint", "--path", join(pkg, "outside.md"), "--fragment", "x"]
+  },
+  { ...NONE, ref: "ref:folder:goldpkg/outside.md;corpus=package.json;path=~/pk#x", nameFrom: "manifest" },
+)
+
+golden(
+  "--corpus names the npm package unversioned, from a file inside it",
+  (home) => {
+    const pkg = join(home, "pk")
+    mkdirSync(join(pkg, "lib"), { recursive: true })
+    writeFileSync(join(pkg, "package.json"), JSON.stringify({ name: "goldpkg", version: "1.2.3", files: ["lib"] }))
+    writeFileSync(join(pkg, "lib", "a.md"), "x\n")
+    return ["mint", "--path", join(pkg, "lib", "a.md"), "--corpus"]
+  },
+  { ...NONE, ref: "ref:pkg:npm/goldpkg", nameFrom: "manifest" },
+)
+
+golden(
+  "--corpus names the npm package unversioned, from its directory",
+  (home) => {
+    const pkg = join(home, "pk")
+    mkdirSync(pkg, { recursive: true })
+    writeFileSync(join(pkg, "package.json"), JSON.stringify({ name: "goldpkg", version: "1.2.3" }))
+    return ["mint", "--path", pkg, "--corpus"]
+  },
+  { ...NONE, ref: "ref:pkg:npm/goldpkg", nameFrom: "manifest" },
+)
+
+golden(
+  "--corpus names a crate from a nested Cargo.toml inside a repository with a remote",
+  (_home, dir) => {
+    const repo = repoWith(dir, "repo", "https://example.invalid/org/repo", {
+      "a.md": "x\n",
+      "crates/x/Cargo.toml": '[package]\nname = "repo"\nversion = "0.1.0"\n',
+      "crates/x/README.md": "x\n",
+    })
+    return ["mint", "--path", join(repo, "crates", "x", "README.md"), "--corpus", "--offline"]
+  },
+  { ...NONE, ref: "ref:pkg:cargo/repo", nameFrom: "manifest" },
+)
+
+const ORIGIN = "origin=https://example.invalid/org/repo"
+
+golden(
+  "a file in a repository with a remote carries origin= privately and omits it publicly",
+  (_home, dir) => {
+    const repo = repoWith(dir, "repo", "https://example.invalid/org/repo")
+    return ["mint", "--path", join(repo, "a.md"), "--fragment", "x", "--offline"]
+  },
+  {
+    ref: `ref:folder:repo/a.md;${ORIGIN}#x`,
+    private: `ref:folder:repo/a.md;${ORIGIN}#x`,
+    public: "ref:folder:repo/a.md#x",
+    nameFrom: "origin",
+    originOmitted: undefined,
+  },
+)
+
+golden(
+  "a nested file under a crate named like the repository keeps the repository's name",
+  (_home, dir) => {
+    const repo = repoWith(dir, "repo", "https://example.invalid/org/repo", {
+      "a.md": "x\n",
+      "crates/x/Cargo.toml": '[package]\nname = "repo"\nversion = "0.1.0"\n',
+      "crates/x/README.md": "x\n",
+    })
+    return ["mint", "--path", join(repo, "crates", "x", "README.md"), "--fragment", "x", "--offline"]
+  },
+  {
+    ref: `ref:folder:repo/crates/x/README.md;${ORIGIN}#x`,
+    private: `ref:folder:repo/crates/x/README.md;${ORIGIN}#x`,
+    public: "ref:folder:repo/crates/x/README.md#x",
+    nameFrom: "origin",
+    originOmitted: undefined,
+  },
+)
+
+golden(
+  "--path-hint adds the machine-local path= to the private variant only",
+  (home) => {
+    const repo = repoWith(home, "repo", "https://example.invalid/org/repo")
+    return ["mint", "--path", join(repo, "a.md"), "--fragment", "x", "--offline", "--path-hint"]
+  },
+  {
+    ref: `ref:folder:repo/a.md;${ORIGIN};path=~/repo#x`,
+    private: `ref:folder:repo/a.md;${ORIGIN};path=~/repo#x`,
+    public: "ref:folder:repo/a.md#x",
+    nameFrom: "origin",
+    originOmitted: undefined,
+  },
+)
+
+golden(
+  "--name-from-manifest in a repository whose manifest does not reach the file still names from origin",
+  (_home, dir) => {
+    const repo = repoWith(dir, "repo", "https://example.invalid/org/repo")
+    return ["mint", "--path", join(repo, "a.md"), "--fragment", "x", "--offline", "--name-from-manifest"]
+  },
+  {
+    ref: `ref:folder:repo/a.md;${ORIGIN}#x`,
+    private: `ref:folder:repo/a.md;${ORIGIN}#x`,
+    public: "ref:folder:repo/a.md#x",
+    nameFrom: "origin",
+    originOmitted: undefined,
+  },
+)
+
+golden(
+  "a remote carrying userinfo drops origin= and names the redacted remote",
+  (_home, dir) => {
+    const repo = repoWith(dir, "r", "https://alice:SECRET@example.invalid/Org%20X/repo.git")
+    return ["mint", "--path", join(repo, "a.md"), "--fragment", "x", "--offline"]
+  },
+  {
+    ...NONE,
+    ref: "ref:folder:repo/a.md#x",
+    nameFrom: "origin",
+    originOmitted: "the remote (https://example.invalid/Org%20X/repo.git) does not fit origin-url",
+  },
+)
+
+golden(
+  "a non-default port drops origin=",
+  (_home, dir) => {
+    const repo = repoWith(dir, "r", "https://example.invalid:8443/org/repo")
+    return ["mint", "--path", join(repo, "a.md"), "--fragment", "x", "--offline"]
+  },
+  {
+    ...NONE,
+    ref: "ref:folder:repo/a.md#x",
+    nameFrom: "origin",
+    originOmitted: "the remote (https://example.invalid:8443/org/repo) does not fit origin-url",
+  },
+)
+
+golden(
+  "the default port is stripped from origin=",
+  (_home, dir) => {
+    const repo = repoWith(dir, "r", "https://example.invalid:443/org/repo")
+    return ["mint", "--path", join(repo, "a.md"), "--fragment", "x", "--offline"]
+  },
+  {
+    ref: `ref:folder:repo/a.md;${ORIGIN}#x`,
+    private: `ref:folder:repo/a.md;${ORIGIN}#x`,
+    public: "ref:folder:repo/a.md#x",
+    nameFrom: "origin",
+    originOmitted: undefined,
+  },
+)
+
+golden(
+  "a scp-form SSH remote names the same corpus and origin= as its https equivalent",
+  (_home, dir) => {
+    const repo = repoWith(dir, "r", "git@github.com:Acme/Tools.git")
+    return ["mint", "--path", join(repo, "a.md"), "--fragment", "x", "--offline"]
+  },
+  {
+    ref: "ref:folder:tools/a.md;origin=https://github.com/acme/tools#x",
+    private: "ref:folder:tools/a.md;origin=https://github.com/acme/tools#x",
+    public: "ref:folder:tools/a.md#x",
+    nameFrom: "origin",
+    originOmitted: undefined,
+  },
+)
+
+golden(
+  "an SSH host alias drops origin= and still names the corpus",
+  (_home, dir) => {
+    const repo = repoWith(dir, "r", "git@gh-work:acme/tools.git")
+    return ["mint", "--path", join(repo, "a.md"), "--fragment", "x", "--offline"]
+  },
+  {
+    ...NONE,
+    ref: "ref:folder:tools/a.md#x",
+    nameFrom: "origin",
+    originOmitted: "the remote (git@gh-work:acme/tools.git) does not fit origin-url",
+  },
+)
+
+golden(
+  "a mixed-case https remote folds into lowercase in both the corpus name and origin=",
+  (_home, dir) => {
+    const repo = repoWith(dir, "r", "https://EXAMPLE.invalid/Org/Repo.git")
+    return ["mint", "--path", join(repo, "a.md"), "--fragment", "x", "--offline"]
+  },
+  {
+    ref: `ref:folder:repo/a.md;${ORIGIN}#x`,
+    private: `ref:folder:repo/a.md;${ORIGIN}#x`,
+    public: "ref:folder:repo/a.md#x",
+    nameFrom: "origin",
+    originOmitted: undefined,
+  },
+)
+
+golden(
+  "a repository with no remote is named from its top level, with path= under HOME",
+  (home) => {
+    const repo = repoWith(home, "proj", undefined)
+    return ["mint", "--path", join(repo, "a.md"), "--fragment", "x"]
+  },
+  { ...NONE, ref: "ref:folder:proj/a.md;path=~/proj#x", nameFrom: "toplevel" },
+)
+
+golden(
+  "a file outside any repository is named from the nearest manifest, with corpus=",
+  (home) => {
+    const og = join(home, "og")
+    mkdirSync(og, { recursive: true })
+    writeFileSync(join(og, "package.json"), JSON.stringify({ name: "foo" }))
+    writeFileSync(join(og, "a.md"), "x\n")
+    return ["mint", "--path", join(og, "a.md"), "--fragment", "x"]
+  },
+  { ...NONE, ref: "ref:folder:foo/a.md;corpus=package.json;path=~/og#x", nameFrom: "manifest" },
+)
+
+golden(
+  "--root names the corpus from the directory handed in, through a symbolic link",
+  (home) => {
+    mkdirSync(join(home, "real", "sub"), { recursive: true })
+    writeFileSync(join(home, "real", "sub", "a.md"), "x\n")
+    symlinkSync(join(home, "real"), join(home, "link"))
+    return ["mint", "--path", join(home, "link", "sub", "a.md"), "--root", join(home, "link"), "--fragment", "x"]
+  },
+  { ...NONE, ref: "ref:folder:real/sub/a.md;path=~/real#x", nameFrom: "root" },
+)
+
+test("golden: an explicit --locator is taken as given and carries no nameFrom", () => {
+  withTmp((dir) => {
+    const result = run(["mint", "--type", "folder", "--locator", "c/p/a.md", "--fragment", "x"], baseEnv(dir))
+    assert.equal(result.exitCode, 0, result.stdout)
+    assert.deepEqual(goldenOf(result.json), { ...NONE, ref: "ref:folder:c/p/a.md#x", nameFrom: undefined })
+    assert.equal(result.json.nameSource, "given")
+  })
+})
+
+// ---------------------------------------------------------------- refusals of the naming step
+//
+// Expected values were recorded from the script as it stood at 0f350d3, before it called `name()`
+// (`git show 0f350d3:.agents/skills/identify/scripts/identify.ts`, run through a scratch mirror of the
+// repository layout), so a path character the locator refuses stays a `build-refused` at the `locator` part
+// and is never reported as the corpus name being unusable.
+
+const RESERVED_LOCATOR =
+  "cannot build: a locator is handed to its validator verbatim and cannot carry a reserved character — refused at the locator"
+
+function refusal(title: string, build: (home: string, dir: string) => string[], expected: { refusal: string; part?: string; because?: string }): void {
+  test(`refusal: ${title}`, () => {
+    withTmp((dir) => {
+      const home = join(dir, "home")
+      mkdirSync(home, { recursive: true })
+      const result = run(build(home, dir), baseEnv(home))
+      assert.equal(result.exitCode, 2, result.stdout)
+      assert.equal(result.json.refusal, expected.refusal)
+      assert.equal(result.json.evidence.part, expected.part)
+      assert.equal(result.json.because, expected.because)
+    })
+  })
+}
+
+refusal(
+  "a path character the locator refuses, in a git repository, is build-refused at the locator",
+  (home) => {
+    const repo = repoWith(home, "repo", undefined, { "docs/a#b.md": "x\n" })
+    return ["mint", "--path", join(repo, "docs", "a#b.md"), "--fragment", "x", "--offline"]
+  },
+  { refusal: "build-refused", part: "locator", because: RESERVED_LOCATOR },
+)
+
+refusal(
+  "a path character the locator refuses, in a file npm ships, is build-refused at the locator",
+  (home) => {
+    const pkg = join(home, "pk")
+    mkdirSync(join(pkg, "lib"), { recursive: true })
+    writeFileSync(join(pkg, "package.json"), JSON.stringify({ name: "goldpkg", version: "1.2.3", files: ["lib"] }))
+    writeFileSync(join(pkg, "lib", "a#b.js"), "x\n")
+    return ["mint", "--path", join(pkg, "lib", "a#b.js"), "--fragment", "x"]
+  },
+  { refusal: "build-refused", part: "locator", because: RESERVED_LOCATOR },
+)
+
+refusal(
+  "a resolved name outside the declared pattern is corpus-name-unusable, and carries no part",
+  (home) => {
+    const repo = repoWith(home, "_repo", undefined)
+    return ["mint", "--path", join(repo, "a.md"), "--fragment", "x", "--offline"]
+  },
+  { refusal: "corpus-name-unusable", part: undefined, because: "the resolved name does not fit a declared corpus name" },
+)

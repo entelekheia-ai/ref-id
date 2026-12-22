@@ -112,6 +112,148 @@ if CommandLine.arguments.contains("--pairs") {
     exit(0)
 }
 
+/// A JSON boolean, never a number: `JSONSerialization` reads `1` and `true` into the same `NSNumber`.
+func jsonBool(_ value: Any?) -> Bool? {
+    guard let number = value as? NSNumber else { return nil }
+    #if canImport(Darwin)
+    return CFGetTypeID(number) == CFBooleanGetTypeID() ? number.boolValue : nil
+    #else
+    return value is Bool ? number.boolValue : nil
+    #endif
+}
+
+/// The embedded spec's `NameInput` schema is missing or unreadable: a broken install, never a caller error.
+struct BrokenInstall: Error, CustomStringConvertible {
+    let description: String
+}
+
+/// `openRPC.components.schemas.NameInput`, read from the embedded spec; no member name, type or enum value
+/// of it is written in this file. A schema that cannot be found stops the run.
+func loadNameInputSchema() throws -> [String: Any] {
+    let urls = try embeddedSpecURLs()
+    let data = try Data(contentsOf: urls.json)
+    guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let schemas = ((root["openRPC"] as? [String: Any])?["components"] as? [String: Any])?["schemas"] as? [String: Any],
+          let input = schemas["NameInput"] as? [String: Any] else {
+        throw BrokenInstall(description: "broken install: the embedded spec has no openRPC.components.schemas.NameInput")
+    }
+    return input
+}
+
+/// Whether `value` satisfies `schema`, walking `type`, `enum`, `required`, `properties` and
+/// `additionalProperties` at each level. A `type` the walker does not know is a broken install.
+func conforms(_ value: Any, to schema: [String: Any]) throws -> Bool {
+    if let allowed = schema["enum"] as? [Any] {
+        guard let s = value as? String, jsonBool(value) == nil, allowed.contains(where: { ($0 as? String) == s }) else { return false }
+    }
+    switch schema["type"] as? String {
+    case "object":
+        guard let dict = value as? [String: Any] else { return false }
+        let properties = schema["properties"] as? [String: Any] ?? [:]
+        for key in schema["required"] as? [String] ?? [] where dict[key] == nil { return false }
+        for (key, member) in dict {
+            guard let sub = properties[key] as? [String: Any] else {
+                if (schema["additionalProperties"] as? Bool) == false { return false }
+                continue
+            }
+            if !(try conforms(member, to: sub)) { return false }
+        }
+        return true
+    case "string": return value is String && jsonBool(value) == nil
+    case "boolean": return jsonBool(value) != nil
+    case .some(let other): throw BrokenInstall(description: "broken install: NameInput schema has the type \(other), which the runner does not read")
+    case .none: return true
+    }
+}
+
+/// Reads a `NameInput`: the line must satisfy the embedded schema, whole; anything else is `nil`, a caller
+/// error and never a refusal. The mapping below only moves already-validated members into the struct.
+func nameInputFromJSON(_ json: [String: Any]) throws -> NameInput? {
+    guard try conforms(json, to: loadNameInputSchema()) else { return nil }
+    let p = json["package"] as? [String: Any]
+    let f = json["folder"] as? [String: Any]
+    let u = json["use"] as? [String: Any] ?? [:]
+    return NameInput(
+        package: p.map { NamePackage(ecosystem: $0["ecosystem"] as? String ?? "", name: $0["name"] as? String ?? "", version: $0["version"] as? String, published: jsonBool($0["published"]) ?? false) },
+        folder: f.map { NameFolder(name: $0["name"] as? String ?? "", origin: $0["origin"] as? String) },
+        subpath: json["subpath"] as? String,
+        use: NameUse(type: u["type"] as? String ?? "", version: jsonBool(u["version"]) ?? false, subpath: jsonBool(u["subpath"]) ?? false, origin: jsonBool(u["origin"]) ?? false))
+}
+
+func buildPartsToJSON(_ parts: BuildParts) -> [String: Any] {
+    var out: [String: Any] = ["type": parts.type, "locator": parts.locator]
+    if !parts.qualifiers.isEmpty {
+        out["qualifiers"] = parts.qualifiers.map { pair -> [Any] in
+            switch pair.1 {
+            case .plain(let plain): return [pair.0, plain]
+            case .nested(let nested): return [pair.0, ["nested": nested]]
+            }
+        }
+    }
+    return out
+}
+
+func nameResultToJSON(_ result: NameResult) -> [String: Any] {
+    switch result {
+    case .named(let named): return ["parts": buildPartsToJSON(named.parts), "observations": named.observations]
+    case .refused(let code): return ["refusal": code]
+    }
+}
+
+func descriptionToJSON(_ description: Description?) -> Any {
+    guard let d = description else { return NSNull() }
+    var out: [String: Any] = ["type": d.type]
+    if let p = d.package {
+        var pj: [String: Any] = ["ecosystem": p.ecosystem, "name": p.name]
+        if let v = p.version { pj["version"] = v }
+        out["package"] = pj
+    }
+    if let f = d.folder {
+        var fj: [String: Any] = ["name": f.name]
+        if let o = f.origin { fj["origin"] = o }
+        out["folder"] = fj
+    }
+    if let s = d.subpath { out["subpath"] = s }
+    return out
+}
+
+/// The round trip a `describe` vector binds, derived in test code only: the input `name()` would need to
+/// reproduce the described identifier, each flag on exactly when its datum is present.
+func roundtripInput(_ d: Description) -> NameInput {
+    let use = NameUse(type: d.type, version: d.package?.version != nil, subpath: d.subpath != nil, origin: d.folder?.origin != nil)
+    return NameInput(
+        package: d.package.map { NamePackage(ecosystem: $0.ecosystem, name: $0.name, version: $0.version, published: true) },
+        folder: d.folder.map { NameFolder(name: $0.name, origin: $0.origin) },
+        subpath: d.subpath, use: use)
+}
+
+// `--name`: one `NameInput` JSON per line; one canonical `NameResult` per line.
+if CommandLine.arguments.contains("--name") {
+    var threw = false
+    while let line = readLine(strippingNewline: true) {
+        guard let data = line.data(using: .utf8), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            print("{\"threw\":\"not a NameInput\"}")
+            threw = true
+            continue
+        }
+        guard let input = try nameInputFromJSON(json) else {
+            print("{\"threw\":\"not a NameInput\"}")
+            threw = true
+            continue
+        }
+        print(try canonicalise(nameResultToJSON(name(input))))
+    }
+    exit(threw ? 1 : 0)
+}
+
+// `--describe`: one identifier per line (escaped as `--parse` escapes it); one canonical `Description` or `null`.
+if CommandLine.arguments.contains("--describe") {
+    while let line = readLine(strippingNewline: true) {
+        print(try canonicalise(descriptionToJSON(describe(unescapeLine(line)))))
+    }
+    exit(0)
+}
+
 var passed = 0
 var failed = 0
 
@@ -151,7 +293,7 @@ func buildParts(_ json: [String: Any]) -> BuildParts {
 /// runner cannot yet run must say so, not stay silent.
 func checkEveryVectorGroupRuns() throws {
     let spec = try loadSpec()
-    let executed: Set<String> = ["parse", "canonical", "roundtrip", "build", "digest", "envelope", "comparison", "relate", "verdict", "canonicalisation"]
+    let executed: Set<String> = ["parse", "canonical", "roundtrip", "build", "digest", "envelope", "comparison", "relate", "verdict", "canonicalisation", "name", "describe"]
     let missing = spec.vectorClasses().filter { !executed.contains($0) }.sorted()
     check(missing.isEmpty, "every-vector-group-runs: spec/ref-id.json declares vector groups this runner does not execute: \(missing)")
 }
@@ -213,7 +355,85 @@ func mirroredVerdict(_ result: VerdictResult?) -> VerdictResult? {
     return VerdictResult(identity: identity, content: result.content, decidedBy: result.decidedBy)
 }
 
+/// A sample the schema accepts, every member present, built from the schema alone.
+func sample(_ schema: [String: Any]) -> Any {
+    if let values = schema["enum"] as? [Any], let first = values.first { return first }
+    switch schema["type"] as? String {
+    case "object":
+        var out: [String: Any] = [:]
+        for (key, sub) in schema["properties"] as? [String: Any] ?? [:] { out[key] = sample(sub as? [String: Any] ?? [:]) }
+        return out
+    case "boolean": return true
+    default: return "x"
+    }
+}
+
+/// A value of the wrong type for `schema`: a number for everything but a number, which no `NameInput` member is.
+func wrongType(_ schema: [String: Any]) -> Any { 1 }
+
+/// One test over the class: a wrong type for every member of every level of `NameInput`, and an unknown
+/// member at every object level, is a caller error (`nil`), never a refusal or a stop.
+func runNameInputClassTest() throws {
+    let schema = try loadNameInputSchema()
+    check(try nameInputFromJSON(sample(schema) as? [String: Any] ?? [:]) != nil, "NameInput: the full sample from the schema is accepted")
+    var cases = 0
+    func walk(_ schema: [String: Any], _ path: [String], _ value: [String: Any]) throws {
+        let label = path.isEmpty ? "(root)" : path.joined(separator: ".")
+        var extra = value
+        extra["__unknown__"] = true
+        check(try conformsAtPath(path, extra) == false, "NameInput: unknown member under \(label) is a caller error")
+        cases += 1
+        for (key, raw) in schema["properties"] as? [String: Any] ?? [:] {
+            let sub = raw as? [String: Any] ?? [:]
+            let member = path + [key]
+            check(try conformsAtPath(member, wrongType(sub)) == false, "NameInput: \(member.joined(separator: ".")) of the wrong type is a caller error")
+            cases += 1
+            if sub["type"] as? String == "object", let inner = value[key] as? [String: Any] { try walk(sub, member, inner) }
+        }
+    }
+    /// The full sample with `replacement` set at `path` (the sample itself when the path is empty), asked of the reader.
+    func conformsAtPath(_ path: [String], _ replacement: Any) throws -> Bool {
+        var root = sample(schema) as? [String: Any] ?? [:]
+        func set(_ node: inout [String: Any], _ rest: ArraySlice<String>) {
+            guard let head = rest.first else { return }
+            if rest.count == 1 { node[head] = replacement; return }
+            var child = node[head] as? [String: Any] ?? [:]
+            set(&child, rest.dropFirst())
+            node[head] = child
+        }
+        if path.isEmpty { guard let whole = replacement as? [String: Any] else { return false }; root = whole } else { set(&root, path[...]) }
+        return try nameInputFromJSON(root) != nil
+    }
+    try walk(schema, [], sample(schema) as? [String: Any] ?? [:])
+    check(cases > 0, "NameInput: the class test walked nothing")
+}
+
+func runNamingVectors() throws {
+    try runNameInputClassTest()
+    for vector in try vectors("name") {
+        let label = vector["name"] as? String ?? "?"
+        guard let input = try nameInputFromJSON(vector["input"] as? [String: Any] ?? [:]) else { check(false, "name: \(label): input is not a NameInput"); continue }
+        let got = try canonical(nameResultToJSON(name(input)))
+        let want = try canonical(vector["expect"] ?? NSNull())
+        check(got == want, "name: \(label): got \(got), want \(want)")
+    }
+    for vector in try vectors("describe") {
+        let label = vector["name"] as? String ?? "?"
+        let got = describe(vector["identifier"] as? String ?? "")
+        let gotJSON = try canonical(descriptionToJSON(got))
+        let wantJSON = try canonical(vector["expect"] ?? NSNull())
+        check(gotJSON == wantJSON, "describe: \(label): got \(gotJSON), want \(wantJSON)")
+        guard let roundtrip = vector["roundtrip"] else { continue }
+        guard let got else { check(false, "describe: \(label): roundtrip on a null result"); continue }
+        let result = nameResultToJSON(name(roundtripInput(got)))
+        let gotParts = try canonical(result["parts"] ?? result)
+        let wantParts = try canonical(roundtrip)
+        check(gotParts == wantParts, "describe roundtrip: \(label): got \(gotParts), want \(wantParts)")
+    }
+}
+
 func run() throws {
+    try runNamingVectors()
     try checkEveryVectorGroupRuns()
     // surface: Surface.generated.swift's typed references already fail this executable's build
     // when a declared method is missing or its label/type moved (see the file for the known

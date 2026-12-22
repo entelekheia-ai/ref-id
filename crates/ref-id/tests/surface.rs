@@ -60,8 +60,14 @@ const _: fn() -> Result<&'static ref_id::Spec, ref_id::RefIdError> = ref_id::loa
 // loadSpecFrom -> ref_id::load_spec_from
 const _: fn(&std::path::Path) -> Result<ref_id::Spec, ref_id::RefIdError> = ref_id::load_spec_from;
 
+// name -> ref_id::name
+const _: fn(&ref_id::NameInput) -> ref_id::NameResult = ref_id::name;
+
+// describe -> ref_id::describe
+const _: fn(&str) -> Option<ref_id::Description> = ref_id::describe;
+
 /// The methods `openRPC` declares, spelled the way this language spells them (`x-casing.rust`).
-pub const DECLARED: &[&str] = &["parse", "serialise", "build", "canonical_identifier", "same_identifier", "same_package", "covers", "relate", "verdict", "digest", "validate_envelope", "canonicalise", "load_spec", "load_spec_from"];
+pub const DECLARED: &[&str] = &["parse", "serialise", "build", "canonical_identifier", "same_identifier", "same_package", "covers", "relate", "verdict", "digest", "validate_envelope", "canonicalise", "load_spec", "load_spec_from", "name", "describe"];
 
 /// A spec change without regeneration fails here even where every signature still happens to compile.
 #[test]

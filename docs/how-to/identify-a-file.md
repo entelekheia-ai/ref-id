@@ -77,3 +77,7 @@ describes every mode.
 
 To name something that is not a file, follow [Mint an identifier](mint-an-identifier.md). To find the file
 again from its identifier, follow [Write a resolver](write-a-resolver.md).
+
+The skill gathers the facts (manifest, packed files, remote, folder name) and hands them to the library's
+`name()`, so the locator and the `origin=` it prints are the ones any implementation of the scheme would assemble from
+the same facts; `corpus=`, `path=` and the fragment are the skill's own.

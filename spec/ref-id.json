@@ -1,5 +1,5 @@
 {
- "specVersion": "1.6.0",
+ "specVersion": "1.7.0",
  "scheme": "ref",
  "grammar": {
   "dialect": "ecmascript-2018",
@@ -465,11 +465,95 @@
   "invariant": "for every qualifier whose value is a digest, sets[qualifier] exists and digest(sets[qualifier]) equals it; and id equals the identifier the envelope was requested under",
   "onFailure": "refuse at ingestion"
  },
+ "naming": {
+  "description": "name() composes the type, the locator and an origin of an identifier from facts the caller gathered and a choice the caller states; describe() reads them back from an identifier. Both are pure: they read no disk, no network, no version control and no toolchain, and they verify no fact. Nothing here has a default or a precedence — the caller names the block to use and turns on every piece it wants, and a piece left off is absent. Everything else an identifier carries (corpus=, state=, path=, by=, when=, a fragment, an origin on a package) the caller adds to the parts and passes to build().",
+  "blocks": {
+   "package": {
+    "type": "pkg",
+    "fields": {
+     "ecosystem": "required",
+     "name": "required",
+     "version": "optional",
+     "published": "required"
+    },
+    "flags": [
+     "version",
+     "subpath"
+    ],
+    "locator": "<ecosystem>/<name>, then @<version> when use.version is on, then /<subpath> when use.subpath is on",
+    "published": "the caller's assertion that the item ships in the package as released; never verified here, and not carried by the identifier",
+    "patterns": {
+     "ecosystem": "^[a-z][a-z0-9.-]*$",
+     "name": "^(?:@[^/@?=&#]+/)?[^/@?=&#]+(?:/[^/@?=&#]+)*$",
+     "version": "^[^/@?=&#]+$",
+     "subpath": "^(?:\\.{0,2}[^./][^/]*|\\.{3}[^/]*)?(?:/(?:\\.{0,2}[^./][^/]*|\\.{3}[^/]*)?)*$",
+     "note": "each field the locator is composed from matches its pattern before the pieces are joined, because the joined locator no longer says which field a separator came from. An ecosystem is a Package URL type in its lowercase form; only the form is checked, so an ecosystem nobody registered is admitted, and an uppercase one is refused rather than lowercased. A separator inside a version or a name is percent-encoded by whoever supplies it, as the Package URL specification requires (release%2F1.0, x%401.0.0). A name keeps two raw separators: the @ opening a scope, and the / between a namespace and a name. A subpath is a path as written, never decoded, so a segment that is exactly . or .. is refused and %2E%2E is a file name. A field that is left off is not checked."
+    }
+   },
+   "folder": {
+    "type": "folder",
+    "fields": {
+     "name": "required",
+     "origin": "optional"
+    },
+    "flags": [
+     "subpath",
+     "origin"
+    ],
+    "locator": "<name>, then /<subpath> when use.subpath is on",
+    "origin": "the origin qualifier, written when use.origin is on"
+   }
+  },
+  "flags": {
+   "version": "the chosen block's version",
+   "subpath": "the input's top-level subpath",
+   "origin": "the chosen block's origin"
+  },
+  "assembly": "verbatim concatenation of the supplied strings: nothing is encoded, decoded, trimmed or case-folded. An empty string is an absent datum. A field of the block that declares a pattern (patterns) is checked against it first, and never encoded on the caller's behalf. An origin is never normalised here: rewriting an SSH remote, a .git suffix or a mixed-case path into the origin-url form, and resolving an SSH host alias (which needs IO), is the caller's duty, and an origin outside the form is refused.",
+  "refusals": [
+   {
+    "code": "block-missing",
+    "when": "use.type names a block the input does not supply"
+   },
+   {
+    "code": "flag-without-datum",
+    "when": "a flag of use is on and its datum is absent; a flag the chosen block does not list has no datum, so it is absent"
+   },
+   {
+    "code": "subpath-without-version",
+    "when": "the package block is chosen with use.subpath on and use.version off: an unversioned package has no marker separating its name from a path, so such a file is named through the folder block"
+   },
+   {
+    "code": "out-of-format",
+    "when": "a field composed into the locator is outside the pattern the chosen block declares for it, or build() refuses the assembled parts — the locator outside its type's format, or the origin outside the origin-url form"
+   }
+  ],
+  "refusalOrder": "the first refusal in the order of refusals is returned; the checks run in that order and stop at the first that fires",
+  "observations": [
+   {
+    "code": "package-unpublished",
+    "when": "the package block is chosen and published is false"
+   },
+   {
+    "code": "package-declared",
+    "when": "the folder block is chosen while the input also supplies a package block"
+   },
+   {
+    "code": "folder-without-origin",
+    "when": "the folder block is chosen, it supplies an origin, and use.origin is off"
+   }
+  ],
+  "observationOrder": "observations never block; every one that applies is returned, in the order of observations",
+  "describe": {
+   "rule": "describe() returns null unless the identifier parses ok and its type is the type of a block. Otherwise it returns that block's name as type, and the block filled with verbatim substrings of the parsed locator. For a type whose dispatch declares versionTail, the locator splits at the first @ that is neither its first character nor preceded by /: before it, the ecosystem is the text up to the first / and the name is the rest, namespace included; after it, the version runs to the next /, and whatever follows that / is the subpath. With no such @, the ecosystem and the name are the whole locator split at its first /, with no version and no subpath. For a type without versionTail, the whole locator is the name and there is no subpath. The origin is the origin qualifier's value when the identifier carries one and the block lists an origin. A piece that would come out as an empty string makes the result null, because name() reads an empty string as absent and could not reproduce it. Every other part of the identifier is ignored.",
+   "roundtrip": "a describe vector whose result is not null also carries roundtrip: the parts name() returns for the input derived from the result — the result's block, published true for a package, its subpath, and use with type set to the result's type and each flag on exactly when its datum is present. The derivation is test code in each runner and never a public function."
+  }
+ },
  "openRPC": {
   "openrpc": "1.3.2",
   "info": {
    "title": "ref: identifier operations",
-   "version": "1.4.0",
+   "version": "1.5.0",
    "description": "The operations and value types every implementation exposes, as an OpenRPC document used for description only: no JSON-RPC transport is implied. A $ref resolves against this document; an x-rule is a JSON Pointer into the whole specification naming the key that states the operation's rule; x-vectors names the vector group that binds it, or null with x-vectors-reason. Names are canonical; each language spells them by x-casing, x-extensions lists what a language exposes beyond this surface; x-error-type names the one error type every language raises, whose kinds are components.errors; x-argument-labels on a method means Swift uses its parameter names as argument labels, where every other method takes unlabelled arguments; x-deprecated-aliases lists, per language, an earlier name a method is still exposed under for one minor release, spelled as that language spells it (with Swift argument labels); x-kind \"directory\" on a string schema means a filesystem path, which each language takes as its own path type; x-result-cached means the result is one shared instance for the process, which Rust returns as a 'static reference."
   },
   "x-casing": {
@@ -916,6 +1000,55 @@
       "loadSpec(from:)"
      ]
     }
+   },
+   {
+    "name": "name",
+    "summary": "Compose an identifier's type, locator and origin from facts and an explicit choice; a refusal is a returned value, never an error.",
+    "params": [
+     {
+      "name": "input",
+      "required": true,
+      "schema": {
+       "$ref": "#/components/schemas/NameInput"
+      }
+     }
+    ],
+    "result": {
+     "name": "named",
+     "schema": {
+      "$ref": "#/components/schemas/NameResult"
+     }
+    },
+    "x-rule": "/naming",
+    "x-vectors": "name"
+   },
+   {
+    "name": "describe",
+    "summary": "Read an identifier back into the facts name() takes; null for an identifier no block describes.",
+    "params": [
+     {
+      "name": "identifier",
+      "required": true,
+      "schema": {
+       "$ref": "#/components/schemas/Identifier"
+      }
+     }
+    ],
+    "result": {
+     "name": "description",
+     "schema": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/Description"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "x-rule": "/naming/describe",
+    "x-vectors": "describe"
    }
   ],
   "components": {
@@ -1341,6 +1474,180 @@
     "Spec": {
      "description": "The loaded specification, verified against its digest. Opaque: a caller reads it through the implementation, and no field of it is part of this surface.",
      "type": "object"
+    },
+    "NameInput": {
+     "description": "What name() takes: facts the caller gathered, and the choice. Every flag of use is off when absent.",
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "use"
+     ],
+     "properties": {
+      "package": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "ecosystem",
+        "name",
+        "published"
+       ],
+       "properties": {
+        "ecosystem": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "version": {
+         "type": "string"
+        },
+        "published": {
+         "type": "boolean"
+        }
+       }
+      },
+      "folder": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "name"
+       ],
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "origin": {
+         "type": "string"
+        }
+       }
+      },
+      "subpath": {
+       "type": "string"
+      },
+      "use": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "type"
+       ],
+       "properties": {
+        "type": {
+         "type": "string",
+         "enum": [
+          "package",
+          "folder"
+         ]
+        },
+        "version": {
+         "type": "boolean"
+        },
+        "subpath": {
+         "type": "boolean"
+        },
+        "origin": {
+         "type": "boolean"
+        }
+       }
+      }
+     }
+    },
+    "Named": {
+     "description": "What name() returns when it accepts: the parts for build(), and every observation that applies.",
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "parts",
+      "observations"
+     ],
+     "properties": {
+      "parts": {
+       "$ref": "#/components/schemas/BuildParts"
+      },
+      "observations": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "Refusal": {
+     "description": "What name() returns when it refuses: one code of naming.refusals.",
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "refusal"
+     ],
+     "properties": {
+      "refusal": {
+       "type": "string"
+      }
+     }
+    },
+    "NameResult": {
+     "description": "Either Named or Refusal. Each language spells the union its own way and names it NameResult: Rust as Result<Named, Refusal>.",
+     "oneOf": [
+      {
+       "$ref": "#/components/schemas/Named"
+      },
+      {
+       "$ref": "#/components/schemas/Refusal"
+      }
+     ]
+    },
+    "Description": {
+     "description": "What describe() returns: the block an identifier was named through, as verbatim substrings. An absent piece is absent, never an empty string.",
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "type"
+     ],
+     "properties": {
+      "type": {
+       "type": "string",
+       "enum": [
+        "package",
+        "folder"
+       ]
+      },
+      "package": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "ecosystem",
+        "name"
+       ],
+       "properties": {
+        "ecosystem": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "version": {
+         "type": "string"
+        }
+       }
+      },
+      "folder": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "name"
+       ],
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "origin": {
+         "type": "string"
+        }
+       }
+      },
+      "subpath": {
+       "type": "string"
+      }
+     }
     }
    },
    "errors": {
@@ -5252,6 +5559,1782 @@
     "name": "a negative magnitude past the maximum is refused",
     "json": "{\"a\":-9007199254740992}",
     "refused": true
+   }
+  ],
+  "name": [
+   {
+    "name": "a published package with a version and a subpath",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "subpath": "docs/guide.md",
+     "use": {
+      "type": "package",
+      "version": true,
+      "subpath": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/x@1.0.0/docs/guide.md"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a namespace stays inside the name, verbatim",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "@scope/x",
+      "published": true,
+      "version": "2.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/@scope/x@2.0.0"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "an encoded name is concatenated without decoding",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "%40scope/x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/%40scope/x@1.0.0"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "an encoded version is concatenated without decoding",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0%2Bb"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/x@1.0.0%2Bb"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a version supplied and left off names the living package",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package"
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/x"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "an unpublished package is named and observed",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": false,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/x@1.0.0"
+     },
+     "observations": [
+      "package-unpublished"
+     ]
+    }
+   },
+   {
+    "name": "a folder with its origin turned on",
+    "input": {
+     "folder": {
+      "name": "acme-tools",
+      "origin": "https://github.com/acme/acme-tools"
+     },
+     "subpath": "src/a.ts",
+     "use": {
+      "type": "folder",
+      "subpath": true,
+      "origin": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "folder",
+      "locator": "acme-tools/src/a.ts",
+      "qualifiers": [
+       [
+        "origin",
+        "https://github.com/acme/acme-tools"
+       ]
+      ]
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a folder whose origin is supplied and left off is observed",
+    "input": {
+     "folder": {
+      "name": "acme-tools",
+      "origin": "https://github.com/acme/acme-tools"
+     },
+     "use": {
+      "type": "folder"
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "folder",
+      "locator": "acme-tools"
+     },
+     "observations": [
+      "folder-without-origin"
+     ]
+    }
+   },
+   {
+    "name": "a folder chosen over a supplied package is observed",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "folder": {
+      "name": "acme-tools"
+     },
+     "use": {
+      "type": "folder"
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "folder",
+      "locator": "acme-tools"
+     },
+     "observations": [
+      "package-declared"
+     ]
+    }
+   },
+   {
+    "name": "observations come in their declared order",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": false
+     },
+     "folder": {
+      "name": "acme-tools",
+      "origin": "https://github.com/acme/acme-tools"
+     },
+     "subpath": "a.ts",
+     "use": {
+      "type": "folder",
+      "subpath": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "folder",
+      "locator": "acme-tools/a.ts"
+     },
+     "observations": [
+      "package-declared",
+      "folder-without-origin"
+     ]
+    }
+   },
+   {
+    "name": "an unpublished package is not observed when the folder is chosen",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": false
+     },
+     "folder": {
+      "name": "acme-tools"
+     },
+     "use": {
+      "type": "folder"
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "folder",
+      "locator": "acme-tools"
+     },
+     "observations": [
+      "package-declared"
+     ]
+    }
+   },
+   {
+    "name": "a subpath supplied and left off is ignored",
+    "input": {
+     "folder": {
+      "name": "acme-tools"
+     },
+     "subpath": "a.ts",
+     "use": {
+      "type": "folder"
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "folder",
+      "locator": "acme-tools"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "the chosen block is missing",
+    "input": {
+     "folder": {
+      "name": "acme-tools"
+     },
+     "use": {
+      "type": "package"
+     }
+    },
+    "expect": {
+     "refusal": "block-missing"
+    }
+   },
+   {
+    "name": "an empty input has no block",
+    "input": {
+     "use": {
+      "type": "folder"
+     }
+    },
+    "expect": {
+     "refusal": "block-missing"
+    }
+   },
+   {
+    "name": "a version flag without a version",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "flag-without-datum"
+    }
+   },
+   {
+    "name": "an empty version is absent",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": ""
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "flag-without-datum"
+    }
+   },
+   {
+    "name": "an empty subpath is absent",
+    "input": {
+     "folder": {
+      "name": "acme-tools"
+     },
+     "subpath": "",
+     "use": {
+      "type": "folder",
+      "subpath": true
+     }
+    },
+    "expect": {
+     "refusal": "flag-without-datum"
+    }
+   },
+   {
+    "name": "an empty origin is absent",
+    "input": {
+     "folder": {
+      "name": "acme-tools",
+      "origin": ""
+     },
+     "use": {
+      "type": "folder",
+      "origin": true
+     }
+    },
+    "expect": {
+     "refusal": "flag-without-datum"
+    }
+   },
+   {
+    "name": "an empty origin left off is not observed",
+    "input": {
+     "folder": {
+      "name": "acme-tools",
+      "origin": ""
+     },
+     "use": {
+      "type": "folder"
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "folder",
+      "locator": "acme-tools"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a subpath flag without a subpath",
+    "input": {
+     "folder": {
+      "name": "acme-tools"
+     },
+     "use": {
+      "type": "folder",
+      "subpath": true
+     }
+    },
+    "expect": {
+     "refusal": "flag-without-datum"
+    }
+   },
+   {
+    "name": "an origin flag without an origin",
+    "input": {
+     "folder": {
+      "name": "acme-tools"
+     },
+     "use": {
+      "type": "folder",
+      "origin": true
+     }
+    },
+    "expect": {
+     "refusal": "flag-without-datum"
+    }
+   },
+   {
+    "name": "a package has no origin datum",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "folder": {
+      "name": "acme-tools",
+      "origin": "https://github.com/acme/acme-tools"
+     },
+     "use": {
+      "type": "package",
+      "version": true,
+      "origin": true
+     }
+    },
+    "expect": {
+     "refusal": "flag-without-datum"
+    }
+   },
+   {
+    "name": "a folder has no version datum",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "folder": {
+      "name": "acme-tools"
+     },
+     "use": {
+      "type": "folder",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "flag-without-datum"
+    }
+   },
+   {
+    "name": "a subpath in an unversioned package goes through the folder",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "subpath": "docs/guide.md",
+     "use": {
+      "type": "package",
+      "subpath": true
+     }
+    },
+    "expect": {
+     "refusal": "subpath-without-version"
+    }
+   },
+   {
+    "name": "a missing block is refused before a missing datum",
+    "input": {
+     "folder": {
+      "name": "acme-tools"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "block-missing"
+    }
+   },
+   {
+    "name": "a missing datum is refused before a subpath without a version",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true
+     },
+     "use": {
+      "type": "package",
+      "subpath": true
+     }
+    },
+    "expect": {
+     "refusal": "flag-without-datum"
+    }
+   },
+   {
+    "name": "a subpath without a version is refused before the format",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x y",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "subpath": "a.ts",
+     "use": {
+      "type": "package",
+      "subpath": true
+     }
+    },
+    "expect": {
+     "refusal": "subpath-without-version"
+    }
+   },
+   {
+    "name": "a locator outside the folder format is refused",
+    "input": {
+     "folder": {
+      "name": "x"
+     },
+     "subpath": "my file.md",
+     "use": {
+      "type": "folder",
+      "subpath": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a traversal segment in a folder is refused",
+    "input": {
+     "folder": {
+      "name": "acme-tools"
+     },
+     "subpath": "../etc",
+     "use": {
+      "type": "folder",
+      "subpath": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an empty ecosystem is refused at the locator",
+    "input": {
+     "package": {
+      "ecosystem": "",
+      "name": "x",
+      "published": true
+     },
+     "use": {
+      "type": "package"
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an SSH origin is refused, never normalised",
+    "input": {
+     "folder": {
+      "name": "acme-tools",
+      "origin": "git@github.com:acme/acme-tools.git"
+     },
+     "use": {
+      "type": "folder",
+      "origin": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an origin with a .git suffix is refused",
+    "input": {
+     "folder": {
+      "name": "acme-tools",
+      "origin": "https://github.com/acme/acme-tools.git"
+     },
+     "use": {
+      "type": "folder",
+      "origin": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a prerelease version is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0-beta.1"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/x@1.0.0-beta.1"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a version with an encoded slash is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "github",
+      "name": "acme/x",
+      "published": true,
+      "version": "release%2F1.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "github/acme/x@release%2F1.0"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a version with an encoded @ is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "x%401.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/x@x%401.0.0"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "the @ opening an npm scope is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "@acme/x",
+      "published": true
+     },
+     "use": {
+      "type": "package"
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/@acme/x"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a namespace of several segments is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "golang",
+      "name": "github.com/acme/x",
+      "published": true,
+      "version": "v1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "golang/github.com/acme/x@v1.0.0"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a package subpath opening on a dot is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "subpath": ".github/...x/a..b",
+     "use": {
+      "type": "package",
+      "version": true,
+      "subpath": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/x@1.0.0/.github/...x/a..b"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a separator in a version left off is not checked",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "release/1.0"
+     },
+     "use": {
+      "type": "package"
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/x"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a raw slash in a version is refused",
+    "input": {
+     "package": {
+      "ecosystem": "github",
+      "name": "acme/x",
+      "published": true,
+      "version": "release/1.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a raw @ in a version is refused",
+    "input": {
+     "package": {
+      "ecosystem": "github",
+      "name": "acme/x",
+      "published": true,
+      "version": "release@1.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a raw ? in a version is refused",
+    "input": {
+     "package": {
+      "ecosystem": "github",
+      "name": "acme/x",
+      "published": true,
+      "version": "release?1.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a raw = in a version is refused",
+    "input": {
+     "package": {
+      "ecosystem": "github",
+      "name": "acme/x",
+      "published": true,
+      "version": "release=1.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a raw & in a version is refused",
+    "input": {
+     "package": {
+      "ecosystem": "github",
+      "name": "acme/x",
+      "published": true,
+      "version": "release&1.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a raw # in a version is refused",
+    "input": {
+     "package": {
+      "ecosystem": "github",
+      "name": "acme/x",
+      "published": true,
+      "version": "release#1.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a raw @ in a name is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x@1",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a raw ? in a name is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x?1",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a raw = in a name is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x=1",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a raw & in a name is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x&1",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a raw # in a name is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x#1",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an @ that opens no scope is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "@x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an @ after the namespace is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "acme/@x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a name ending in a slash is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "acme/",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a parent segment in a package subpath is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "subpath": "a/../b",
+     "use": {
+      "type": "package",
+      "version": true,
+      "subpath": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a current-directory segment in a package subpath is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "subpath": "./a",
+     "use": {
+      "type": "package",
+      "version": true,
+      "subpath": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an encoded dot in a package subpath is a file name",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "subpath": "a/%2E%2e",
+     "use": {
+      "type": "package",
+      "version": true,
+      "subpath": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/x@1.0.0/a/%2E%2e"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a subpath without a version is refused before a field's pattern",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1/2"
+     },
+     "subpath": "a.ts",
+     "use": {
+      "type": "package",
+      "subpath": true
+     }
+    },
+    "expect": {
+     "refusal": "subpath-without-version"
+    }
+   },
+   {
+    "name": "a package subpath segment of three dots is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "subpath": "a/...",
+     "use": {
+      "type": "package",
+      "version": true,
+      "subpath": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/x@1.0.0/a/..."
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a package subpath ending in a parent segment is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "subpath": "a/..",
+     "use": {
+      "type": "package",
+      "version": true,
+      "subpath": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a name opening on a slash is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "/acme/x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a doubled slash in a name is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "a//b",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a second scope in a name is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "@a/@b/x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an uppercase ecosystem is refused, never lowercased",
+    "input": {
+     "package": {
+      "ecosystem": "NPM",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an ecosystem with a trailing space is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm ",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an empty ecosystem is refused when the name would supply one",
+    "input": {
+     "package": {
+      "ecosystem": "",
+      "name": "npm/x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a namespace inside the ecosystem is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm/@acme",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a scheme inside the ecosystem is refused",
+    "input": {
+     "package": {
+      "ecosystem": "pkg:npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a character outside the type's alphabet is refused",
+    "input": {
+     "package": {
+      "ecosystem": "c++",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a one-word ecosystem is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/x@1.0.0"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a second one-word ecosystem is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "cargo",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "cargo/x@1.0.0"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "an ecosystem with a dash is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "vscode-extension",
+      "name": "acme/x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "vscode-extension/acme/x@1.0.0"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "an ecosystem nobody registered is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "xpto",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "xpto/x@1.0.0"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "an ecosystem opening on an uppercase letter is refused",
+    "input": {
+     "package": {
+      "ecosystem": "Npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an uppercase letter inside an ecosystem is refused",
+    "input": {
+     "package": {
+      "ecosystem": "nPm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an ecosystem opening on a digit is refused",
+    "input": {
+     "package": {
+      "ecosystem": "1npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an ecosystem opening on a dot is refused",
+    "input": {
+     "package": {
+      "ecosystem": ".npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an ecosystem opening on a dash is refused",
+    "input": {
+     "package": {
+      "ecosystem": "-npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an underscore in an ecosystem is refused",
+    "input": {
+     "package": {
+      "ecosystem": "a_b",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an ecosystem with a trailing newline is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm\n",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a one-letter ecosystem is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "a",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "a/x@1.0.0"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a digit, a dot and a dash inside an ecosystem are accepted",
+    "input": {
+     "package": {
+      "ecosystem": "a9.b-c",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "a9.b-c/x@1.0.0"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a package subpath segment opening on two dots is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "subpath": "..a",
+     "use": {
+      "type": "package",
+      "version": true,
+      "subpath": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/x@1.0.0/..a"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a package subpath ending in a percent sign is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "subpath": "a%",
+     "use": {
+      "type": "package",
+      "version": true,
+      "subpath": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/x@1.0.0/a%"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a truncated escape in a package subpath is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "subpath": "a/%2",
+     "use": {
+      "type": "package",
+      "version": true,
+      "subpath": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/x@1.0.0/a/%2"
+     },
+     "observations": []
+    }
+   }
+  ],
+  "describe": [
+   {
+    "name": "a versioned package with a subpath",
+    "identifier": "ref:pkg:npm/x@1.0.0/docs/guide.md",
+    "expect": {
+     "type": "package",
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "version": "1.0.0"
+     },
+     "subpath": "docs/guide.md"
+    },
+    "roundtrip": {
+     "type": "pkg",
+     "locator": "npm/x@1.0.0/docs/guide.md"
+    }
+   },
+   {
+    "name": "a namespace stays inside the name",
+    "identifier": "ref:pkg:npm/@scope/x@2.0.0",
+    "expect": {
+     "type": "package",
+     "package": {
+      "ecosystem": "npm",
+      "name": "@scope/x",
+      "version": "2.0.0"
+     }
+    },
+    "roundtrip": {
+     "type": "pkg",
+     "locator": "npm/@scope/x@2.0.0"
+    }
+   },
+   {
+    "name": "an encoded namespace is read verbatim",
+    "identifier": "ref:pkg:npm/%40scope/x@1.0.0",
+    "expect": {
+     "type": "package",
+     "package": {
+      "ecosystem": "npm",
+      "name": "%40scope/x",
+      "version": "1.0.0"
+     }
+    },
+    "roundtrip": {
+     "type": "pkg",
+     "locator": "npm/%40scope/x@1.0.0"
+    }
+   },
+   {
+    "name": "an unversioned package has no version and no subpath",
+    "identifier": "ref:pkg:npm/a/b",
+    "expect": {
+     "type": "package",
+     "package": {
+      "ecosystem": "npm",
+      "name": "a/b"
+     }
+    },
+    "roundtrip": {
+     "type": "pkg",
+     "locator": "npm/a/b"
+    }
+   },
+   {
+    "name": "a fragment and other qualifiers are ignored",
+    "identifier": "ref:pkg:npm/x@1.0.0;corpus=ref:folder:acme#Observation",
+    "expect": {
+     "type": "package",
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "version": "1.0.0"
+     }
+    },
+    "roundtrip": {
+     "type": "pkg",
+     "locator": "npm/x@1.0.0"
+    }
+   },
+   {
+    "name": "a folder carries its path inside the name",
+    "identifier": "ref:folder:acme-tools/src/a.ts",
+    "expect": {
+     "type": "folder",
+     "folder": {
+      "name": "acme-tools/src/a.ts"
+     }
+    },
+    "roundtrip": {
+     "type": "folder",
+     "locator": "acme-tools/src/a.ts"
+    }
+   },
+   {
+    "name": "a folder origin is read from its qualifier",
+    "identifier": "ref:folder:acme-tools/README.md;origin=https://github.com/acme/acme-tools",
+    "expect": {
+     "type": "folder",
+     "folder": {
+      "name": "acme-tools/README.md",
+      "origin": "https://github.com/acme/acme-tools"
+     }
+    },
+    "roundtrip": {
+     "type": "folder",
+     "locator": "acme-tools/README.md",
+     "qualifiers": [
+      [
+       "origin",
+       "https://github.com/acme/acme-tools"
+      ]
+     ]
+    }
+   },
+   {
+    "name": "a malformed input is null",
+    "identifier": "not an identifier",
+    "expect": null
+   },
+   {
+    "name": "an unregistered type is null",
+    "identifier": "ref:unknowntype:x",
+    "expect": null
+   },
+   {
+    "name": "a type no block names is null",
+    "identifier": "ref:url:github.example/someone/doctor",
+    "expect": null
    }
   ]
  }

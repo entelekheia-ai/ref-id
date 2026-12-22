@@ -204,3 +204,109 @@ public enum RefIdError: Error, Equatable {
 }
 
 import Foundation
+
+// MARK: - name() and describe() (`spec.naming`)
+
+/// The package block `name()` is given (`naming.blocks.package.fields`).
+public struct NamePackage: Equatable, Sendable {
+    public var ecosystem: String
+    public var name: String
+    public var version: String?
+    public var published: Bool
+    public init(ecosystem: String, name: String, version: String? = nil, published: Bool) {
+        self.ecosystem = ecosystem
+        self.name = name
+        self.version = version
+        self.published = published
+    }
+}
+
+/// The folder block `name()` is given (`naming.blocks.folder.fields`).
+public struct NameFolder: Equatable, Sendable {
+    public var name: String
+    public var origin: String?
+    public init(name: String, origin: String? = nil) {
+        self.name = name
+        self.origin = origin
+    }
+}
+
+/// The caller's choice: which block (`type` is a key of `naming.blocks`) and which pieces to turn on.
+public struct NameUse: Equatable, Sendable {
+    public var type: String
+    public var version: Bool
+    public var subpath: Bool
+    public var origin: Bool
+    public init(type: String, version: Bool = false, subpath: Bool = false, origin: Bool = false) {
+        self.type = type
+        self.version = version
+        self.subpath = subpath
+        self.origin = origin
+    }
+}
+
+/// What `name()` takes: facts the caller gathered, and the choice.
+public struct NameInput: Equatable, Sendable {
+    public var package: NamePackage?
+    public var folder: NameFolder?
+    public var subpath: String?
+    public var use: NameUse
+    public init(package: NamePackage? = nil, folder: NameFolder? = nil, subpath: String? = nil, use: NameUse) {
+        self.package = package
+        self.folder = folder
+        self.subpath = subpath
+        self.use = use
+    }
+}
+
+/// What `name()` returns when it accepts: the parts for `build()` and every observation that applies.
+public struct Named {
+    public var parts: BuildParts
+    public var observations: [String]
+    public init(parts: BuildParts, observations: [String]) {
+        self.parts = parts
+        self.observations = observations
+    }
+}
+
+/// What `name()` returns: the parts, or one refusal code of `naming.refusals`. A refusal is a value, never a throw.
+public enum NameResult {
+    case named(Named)
+    case refused(String)
+}
+
+public struct DescribedPackage: Equatable, Sendable {
+    public var ecosystem: String
+    public var name: String
+    public var version: String?
+    public init(ecosystem: String, name: String, version: String? = nil) {
+        self.ecosystem = ecosystem
+        self.name = name
+        self.version = version
+    }
+}
+
+public struct DescribedFolder: Equatable, Sendable {
+    public var name: String
+    public var origin: String?
+    public init(name: String, origin: String? = nil) {
+        self.name = name
+        self.origin = origin
+    }
+}
+
+/// What `describe()` returns: the block an identifier was named through, as verbatim substrings. An
+/// absent piece is `nil`, never an empty string.
+public struct Description: Equatable, Sendable {
+    /// A key of `naming.blocks`.
+    public var type: String
+    public var package: DescribedPackage?
+    public var folder: DescribedFolder?
+    public var subpath: String?
+    public init(type: String, package: DescribedPackage? = nil, folder: DescribedFolder? = nil, subpath: String? = nil) {
+        self.type = type
+        self.package = package
+        self.folder = folder
+        self.subpath = subpath
+    }
+}

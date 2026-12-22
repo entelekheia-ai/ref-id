@@ -74,6 +74,14 @@ quicker.
    `cannot build: the assembled string is malformed — refused at the locator` for an ISBN whose check
    digit is wrong.
 
+## From facts you already gathered
+
+When you know a package's ecosystem, name and version, or a folder's name and origin, `name()` decides the
+locator and the qualifiers for you and says why it refuses; see
+[Naming a package or a folder](../reference/the-ref-scheme.md#naming-a-package-or-a-folder). Normalise the
+origin first: `name()` refuses an SSH remote rather than rewriting it. Percent-encode a separator inside a version
+or a name too: a tag `release/1.0` is handed over as `release%2F1.0`.
+
 ## With an AI agent
 
 In a clone of this repository, the `identify` skill applies steps 1 to 5 for you and refuses with a

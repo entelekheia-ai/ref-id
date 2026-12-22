@@ -6,8 +6,8 @@
 // each line below only compiles when the entry point's exported name has the type openRPC
 // declares for it, or is missing/misnamed entirely, which is exactly what a divergence is.
 
-import { BuildError, DigestError, RefIdError, SerialiseError, SpecIntegrityError, SpecVersionError, build, canonicalIdentifier, canonicalise, covers, digest, loadSpec, loadSpecFrom, parse, relate, sameIdentifier, samePackage, serialise, validateEnvelope, verdict } from "../src/index.ts"
-import type { BuildParts, EnvelopeResult, Fragment, IdentifierOrParsed, NestedQualifierValue, Pair, ParseResult, QualifierRelation, RelateResult, Relation, Spec, VerdictResult } from "../src/index.ts"
+import { BuildError, DigestError, RefIdError, SerialiseError, SpecIntegrityError, SpecVersionError, build, canonicalIdentifier, canonicalise, covers, describe, digest, loadSpec, loadSpecFrom, name, parse, relate, sameIdentifier, samePackage, serialise, validateEnvelope, verdict } from "../src/index.ts"
+import type { BuildParts, Description, EnvelopeResult, Fragment, IdentifierOrParsed, NameInput, NameResult, Named, NestedQualifierValue, Pair, ParseResult, QualifierRelation, Refusal, RelateResult, Relation, Spec, VerdictResult } from "../src/index.ts"
 
 // --- one assignment per openRPC method: the imported function against its declared signature ---
 
@@ -25,6 +25,8 @@ const _validateEnvelope: (requestedId: string, envelope: unknown) => EnvelopeRes
 const _canonicalise: (value: unknown) => string = canonicalise
 const _loadSpec: () => Spec = loadSpec
 const _loadSpecFrom: (directory: string) => Spec = loadSpecFrom
+const _name: (input: NameInput) => NameResult = name
+const _describe: (identifier: string) => Description | null = describe
 
 // --- one type-level assertion per named value type: the exported type exists under this name ---
 
@@ -40,6 +42,11 @@ type _RelateResult = RelateResult
 type _VerdictResult = VerdictResult
 type _IdentifierOrParsed = IdentifierOrParsed
 type _Spec = Spec
+type _NameInput = NameInput
+type _Named = Named
+type _Refusal = Refusal
+type _NameResult = NameResult
+type _Description = Description
 
 // --- error hierarchy: every declared error kind's class extends RefIdError ---
 

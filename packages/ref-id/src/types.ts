@@ -97,3 +97,33 @@ export interface EnvelopeResult {
   admissible: boolean
   reason?: string
 }
+
+/** What `name()` takes (`spec.openRPC.components.schemas.NameInput`): facts the caller gathered, and the
+ * choice. Every flag of `use` is off when absent. */
+export interface NameInput {
+  package?: { ecosystem: string; name: string; version?: string; published: boolean }
+  folder?: { name: string; origin?: string }
+  subpath?: string
+  use: { type: "package" | "folder"; version?: boolean; subpath?: boolean; origin?: boolean }
+}
+
+/** What `name()` returns when it accepts: the parts for `build()`, and every observation that applies. */
+export interface Named {
+  parts: BuildParts
+  observations: string[]
+}
+
+/** What `name()` returns when it refuses: one code of `naming.refusals`. */
+export interface Refusal {
+  refusal: string
+}
+
+export type NameResult = Named | Refusal
+
+/** What `describe()` returns: the block an identifier was named through, as verbatim substrings. */
+export interface Description {
+  type: "package" | "folder"
+  package?: { ecosystem: string; name: string; version?: string }
+  folder?: { name: string; origin?: string }
+  subpath?: string
+}

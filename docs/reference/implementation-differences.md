@@ -29,8 +29,15 @@ parse of the identifier in the first column; `ok` means the implementation accep
 | Identifier | TypeScript | Rust | Swift | Python |
 |---|---|---|---|---|
 | `ref:pkg:npm/acme/@1` — an empty name after a namespace | ok | malformed | malformed | ok, read as `pkg:npm/acme@1` |
-| `ref:pkg:npm/foo@1.0.0/` — a version ending in `/` | ok | malformed | ok | ok |
+| `ref:pkg:npm/foo@1.0.0/`, `ref:pkg:npm/x@1/` — a version ending in `/` | ok | malformed | ok | ok |
+| `ref:pkg:npm/x@` — an `@` with no version after it | ok | ok | malformed | ok |
+| `ref:pkg:npm/x@1/a//b`, `ref:pkg:npm/x@1//a`, `ref:pkg:npm/x@1/a/` — an empty segment in the subpath | ok | malformed | ok | ok |
 | `ref:pkg:npm/@x@1.0.0` — a scoped name with nothing after the scope | ok | ok | malformed | malformed |
+| `ref:pkg:vscode-extension/x@1.0.0` — no namespace, on a type whose library may require one; the answer varies by type | ok | malformed | ok | ok |
+| `ref:pkg:maven/x@1.0.0` — the same | malformed | ok | ok | ok |
+| `ref:pkg:swift/x@1.0.0` — the same | malformed | malformed | ok | ok |
+| `ref:pkg:cargo/a/x@1.0.0`, and `pypi`, `gem`, `nuget` — a namespace, on a type whose library may refuse one | ok | malformed | ok | ok |
+| `ref:pkg:oci/a/x@1.0.0`, `ref:pkg:mlflow/a/x@1.0.0` — the same | malformed | malformed | ok | ok |
 | `ref:pkg: npm/x@1` — whitespace before the type | ok | malformed | malformed | ok |
 | `ref:pkg:npm/a@1%zz` — an escape that does not decode, in the version | malformed | ok | ok | ok |
 | `ref:pkg:npm/a%zz@1` — the same in the name | malformed | ok | ok | ok |
@@ -52,6 +59,9 @@ delegated Package URL — can still differ.
 | `ref:pkg:npm/@AcMe/X@2.0.0` | `pkg:npm/%40acme/x@2.0.0` | `pkg:npm/%40AcMe/x@2.0.0` | `pkg:npm/%40AcMe/X@2.0.0` | `pkg:npm/%40AcMe/x@2.0.0` |
 | `ref:pkg:pypi/Ref_ID@1` | `pkg:pypi/ref-id@1` | `pkg:pypi/ref-id@1` | `pkg:pypi/Ref_ID@1` | `pkg:pypi/ref-id@1` |
 | `ref:pkg:npm/x@1%2F2` | `pkg:npm/x@1%2F2` | `pkg:npm/x@1/2` | `pkg:npm/x@1%2F2` | `pkg:npm/x@1/2` |
+| `ref:pkg:npm/x@1.0.0%2Bb` | `pkg:npm/x@1.0.0+b` | `pkg:npm/x@1.0.0%2Bb` | `pkg:npm/x@1.0.0+b` | `pkg:npm/x@1.0.0%2Bb` |
+| `ref:pkg:npm/x@` | `pkg:npm/x` | `pkg:npm/x@` | malformed | `pkg:npm/x` |
+| `ref:pkg:npm/x@1/` | `pkg:npm/x@1` | malformed | `pkg:npm/x@1` | `pkg:npm/x@1` |
 | `ref:pkg:npm/x@1&2` | `pkg:npm/x@1%262` | `pkg:npm/x@1&2` | `pkg:npm/x@1%262` | `pkg:npm/x@1%262` |
 | `ref:pkg:npm/x@1+2` | `pkg:npm/x@1+2` | `pkg:npm/x@1%2B2` | `pkg:npm/x@1+2` | `pkg:npm/x@1%2B2` |
 | `ref:pkg:npm/a@1?x=%zz` | malformed | `pkg:npm/a@1?x=%25zz` | `pkg:npm/a@1?x=%zz` | `pkg:npm/a@1?x=%25zz` |
@@ -66,6 +76,7 @@ wrong here; each follows its library.
   field is informational and depends on which implementation produced it.
 - **An identifier minted by one implementation and read by another** is safe as long as its Package URL
   avoids the shapes in the validity table: a percent-escape that does not decode, a trailing `/`, an empty
-  name, whitespace, and an encoded `#` in a nested npm namespace.
+  name or version, an empty subpath segment, a namespace missing from a type that requires one or added to a
+  type that takes none, whitespace, and an encoded `#` in a nested npm namespace.
 - **Treat a `malformed` at `locator` on a `pkg` identifier that another implementation accepted** as one
   of the rows above before treating it as a defect.

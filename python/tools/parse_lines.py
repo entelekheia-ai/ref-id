@@ -11,11 +11,15 @@ parse that raises prints `{"threw": …}` and makes the exit status 1.
 result or `null`). An odd number of lines is refused with exit status 1.
 
 It lives beside the package, never inside it, so it never reaches `ref_id.__all__`. Run it from the
-repository root as `uv run --directory python python tools/parse_lines.py [--canonical | --pairs]`.
+repository root as `uv run --directory python python tools/parse_lines.py [--canonical | --pairs | --name | --describe]`.
+
+`--name` reads one `NameInput` JSON per line and prints the canonical `NameResult`; `--describe` reads one
+identifier per line and prints the canonical `Description` or `null`.
 """
 
 from __future__ import annotations
 
+import json
 import sys
 
 import ref_id
@@ -48,6 +52,28 @@ def _pairs(lines: list[str]) -> int:
     return 0
 
 
+def _name(lines: list[str]) -> int:
+    failures = 0
+    for line in lines:
+        try:
+            result = ref_id.name(ref_id.NameInput.from_json(json.loads(line)))
+        except ref_id.SpecIntegrityError:
+            raise  # a broken install stops the run; it is a `ValueError` only by inheritance
+        except (ValueError, RecursionError):
+            failures += 1
+            sys.stdout.write(ref_id.canonicalise({"threw": "not a NameInput"}) + "\n")
+            continue
+        sys.stdout.write(ref_id.canonicalise(result.to_json()) + "\n")
+    return 1 if failures else 0
+
+
+def _describe(lines: list[str]) -> int:
+    for line in lines:
+        description = ref_id.describe(_unescape(line))
+        sys.stdout.write(ref_id.canonicalise(None if description is None else description.to_json()) + "\n")
+    return 0
+
+
 def _parse(lines: list[str], with_canonical: bool) -> int:
     failures = 0
     for line in lines:
@@ -76,6 +102,10 @@ def main() -> int:
     lines = [line for line in text.split("\n") if line]
     if "--pairs" in sys.argv:
         return _pairs(lines)
+    if "--name" in sys.argv:
+        return _name(lines)
+    if "--describe" in sys.argv:
+        return _describe(lines)
     return _parse(lines, "--canonical" in sys.argv)
 
 

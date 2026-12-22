@@ -16,11 +16,21 @@ from .errors import BuildError
 
 __all__ = [
     "BuildParts",
+    "Description",
     "EnvelopeResult",
+    "FolderDescription",
+    "FolderFacts",
     "Fragment",
+    "NameInput",
+    "NameResult",
+    "NameUse",
+    "Named",
     "NestedValue",
+    "PackageDescription",
+    "PackageFacts",
     "ParseResult",
     "QualifierRelation",
+    "Refusal",
     "RelateResult",
     "Relation",
     "VerdictContent",
@@ -262,3 +272,184 @@ class VerdictResult:
             "content": self.content,
             "decidedBy": self.decided_by.to_json(),
         }
+
+
+# `name()` and `describe()` — Plan-009. The block names are `naming.blocks`' keys; typed as `str` because the
+# specification, not this module, says what they are.
+
+
+@dataclass(frozen=True, slots=True)
+class PackageFacts:
+    """The `package` block of a `NameInput`: what the caller learned about the package it sits in."""
+
+    ecosystem: str
+    name: str
+    published: bool
+    version: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class FolderFacts:
+    """The `folder` block of a `NameInput`."""
+
+    name: str
+    origin: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class NameUse:
+    """The caller's choice: the block to name through and each piece to turn on. A flag absent is off."""
+
+    type: str
+    version: bool = False
+    subpath: bool = False
+    origin: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class NameInput:
+    """What `name()` takes."""
+
+    use: NameUse
+    package: PackageFacts | None = None
+    folder: FolderFacts | None = None
+    subpath: str | None = None
+
+    @classmethod
+    def from_json(cls, obj: object, /) -> NameInput:
+        """Reads the `NameInput` JSON shape the vectors and the line protocol carry. The value is checked
+        against `openRPC.components.schemas.NameInput` of the embedded specification, walked as written; a
+        value outside it raises `ValueError("not a NameInput: …")`. A specification without that schema
+        raises `SpecIntegrityError`, never accepts."""
+        _check(obj, _name_input_schema(), "input")
+        assert isinstance(obj, dict)
+        package = obj.get("package")
+        folder = obj.get("folder")
+        return cls(
+            use=NameUse(**obj["use"]),
+            package=None if package is None else PackageFacts(**package),
+            folder=None if folder is None else FolderFacts(**folder),
+            subpath=obj.get("subpath"),
+        )
+
+
+def _not_a_name_input(why: str) -> ValueError:
+    return ValueError(f"not a NameInput: {why}")
+
+
+def _name_input_schema() -> Mapping[str, Any]:
+    from .errors import SpecIntegrityError
+    from .spec import load_spec
+
+    schema = load_spec().get_object("openRPC", "components", "schemas", "NameInput")
+    if schema is None:
+        raise SpecIntegrityError("spec/ref-id.json does not declare openRPC.components.schemas.NameInput")
+    return schema
+
+
+_JSON_TYPES: dict[str, type | tuple[type, ...]] = {
+    "object": dict,
+    "string": str,
+    "boolean": bool,
+    "array": list,
+    "integer": int,
+    "number": (int, float),
+}
+
+
+def _check(value: object, schema: Mapping[str, Any], where: str) -> None:
+    """Walks `type`, `enum`, `required`, `properties` and `additionalProperties` of a schema node."""
+    declared = schema.get("type")
+    if declared is not None:
+        expected = _JSON_TYPES.get(declared) if isinstance(declared, str) else None
+        if expected is None:
+            from .errors import SpecIntegrityError
+
+            raise SpecIntegrityError(f"NameInput declares a type this reader does not know at {where}")
+        if not isinstance(value, expected) or (declared in ("integer", "number") and isinstance(value, bool)):
+            raise _not_a_name_input(f"{where} is not of type {declared}")
+        if declared == "boolean" and not isinstance(value, bool):
+            raise _not_a_name_input(f"{where} is not of type {declared}")
+    enum = schema.get("enum")
+    if isinstance(enum, list) and value not in enum:
+        raise _not_a_name_input(f"{where} is not one of the declared values")
+    if not isinstance(value, dict):
+        return
+    properties = schema.get("properties")
+    properties = properties if isinstance(properties, dict) else {}
+    required = schema.get("required")
+    for key in required if isinstance(required, list) else []:
+        if key not in value:
+            raise _not_a_name_input(f"{where}.{key} is missing")
+    for key, member in value.items():
+        if key in properties and isinstance(properties[key], dict):
+            _check(member, properties[key], f"{where}.{key}")
+        elif schema.get("additionalProperties") is False:
+            raise _not_a_name_input(f"{where}.{key} is not a member")
+
+
+@dataclass(frozen=True, slots=True)
+class Named:
+    """What `name()` returns when it accepts: the parts for `build()` and every observation that applies."""
+
+    parts: BuildParts
+    observations: tuple[str, ...] = ()
+
+    def to_json(self) -> dict[str, Any]:
+        parts: dict[str, Any] = {"type": self.parts.type, "locator": self.parts.locator}
+        if self.parts.qualifiers:
+            parts["qualifiers"] = _pairs_json(self.parts.qualifiers)  # type: ignore[arg-type]
+        return {"parts": parts, "observations": list(self.observations)}
+
+
+@dataclass(frozen=True, slots=True)
+class Refusal:
+    """What `name()` returns when it refuses: one code of `naming.refusals`. A value, never an exception."""
+
+    refusal: str
+
+    def to_json(self) -> dict[str, Any]:
+        return {"refusal": self.refusal}
+
+
+NameResult = Named | Refusal
+
+
+@dataclass(frozen=True, slots=True)
+class PackageDescription:
+    ecosystem: str
+    name: str
+    version: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class FolderDescription:
+    name: str
+    origin: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Description:
+    """What `describe()` returns: the block an identifier was named through, as verbatim substrings. An
+    absent piece is `None`, never an empty string."""
+
+    type: str
+    package: PackageDescription | None = None
+    folder: FolderDescription | None = None
+    subpath: str | None = None
+
+    def to_json(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"type": self.type}
+        if self.package is not None:
+            package: dict[str, Any] = {"ecosystem": self.package.ecosystem, "name": self.package.name}
+            if self.package.version is not None:
+                package["version"] = self.package.version
+            out["package"] = package
+        if self.folder is not None:
+            folder: dict[str, Any] = {"name": self.folder.name}
+            if self.folder.origin is not None:
+                folder["origin"] = self.folder.origin
+            out["folder"] = folder
+        if self.subpath is not None:
+            out["subpath"] = self.subpath
+        return out

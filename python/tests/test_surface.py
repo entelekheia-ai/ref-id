@@ -29,6 +29,8 @@ _validate_envelope: Callable[[str, object], ref_id.EnvelopeResult] = ref_id.vali
 _canonicalise: Callable[[object], str] = ref_id.canonicalise
 _load_spec: Callable[[], ref_id.Spec] = ref_id.load_spec
 _load_spec_from: Callable[[str | os.PathLike[str]], ref_id.Spec] = ref_id.load_spec_from
+_name: Callable[[ref_id.NameInput], ref_id.NameResult] = ref_id.name
+_describe: Callable[[str], ref_id.Description | None] = ref_id.describe
 
 # Arity per method, and the parameter names where x-argument-labels makes them part of the contract.
 # Every other method takes unlabelled arguments, which Python spells positional-only.
@@ -47,6 +49,8 @@ PARAMETERS: dict[str, tuple[int, list[str] | None]] = {
     "canonicalise": (1, None),
     "load_spec": (0, None),
     "load_spec_from": (1, None),
+    "name": (1, None),
+    "describe": (1, None),
 }
 
 DECLARED: list[str] = [
@@ -60,10 +64,12 @@ DECLARED: list[str] = [
     "canonical_identifier",
     "canonicalise",
     "covers",
+    "describe",
     "digest",
     "embedded_spec_text",
     "load_spec",
     "load_spec_from",
+    "name",
     "parse",
     "relate",
     "same_identifier",

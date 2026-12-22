@@ -56,7 +56,7 @@ function corpus() {
  * Command failed: node …`, while the child was saying `ENOENT … packages/ref-id/spec/ref-id.json` on
  * every line. A failure that names no cause is a failure nobody acts on.
  */
-function port(command, args, inputs, { parse = true, raw = false } = {}) {
+function port(command, args, inputs, { parse = true, raw = false, exitCodes = [0] } = {}) {
   return new Promise((resolvePort, rejectPort) => {
     const child = spawn(command, args, { cwd: ROOT, stdio: ["pipe", "pipe", "pipe"] })
     const out = []
@@ -66,7 +66,7 @@ function port(command, args, inputs, { parse = true, raw = false } = {}) {
     child.on("error", rejectPort)
     child.on("close", (code) => {
       const stdout = Buffer.concat(out).toString("utf8")
-      if (code !== 0) {
+      if (!exitCodes.includes(code)) {
         const said = Buffer.concat(err).toString("utf8").trim() || stdout.trim()
         const message = `Command failed: ${command} ${args.join(" ")} (exit ${code})`
         rejectPort(new Error(said ? `${message}\n${said.split("\n").slice(0, 5).join("\n")}` : message))
@@ -316,4 +316,216 @@ if (pairReference === null) {
   process.exit(1)
 }
 console.log(`differential: ${pairs.length} pairs × ${pairPorts.length} implementations, ${pairFailures} disagreement${pairFailures === 1 ? "" : "s"}`)
-process.exit(failures === 0 && pairFailures === 0 ? 0 : 1)
+
+// ---------------------------------------------------------------------------------------------------
+// The naming pass (Plan-009, Track 6).
+//
+// name() and describe() are compared the same way: every port, the same lines, every field against row 0.
+// describe() reads the identifier corpus above. name() reads facts, which no vector group spells out in
+// bulk, so they are generated: every name vector's input, then a deterministic sample of combinations of
+// valid and hostile values for each field — a fixed seed, so a disagreement reproduces run after run.
+//
+// Then the class the review found twice: an argument outside the NameInput schema. Every such line must
+// come back `{"threw":"not a NameInput"}` from every port, and the port exits 1, which is why that run
+// accepts exit 1 and nothing else.
+//
+// A known purl-validity edge carries over: describe() differing on an input whose parse verdict was a
+// known edge, and name() answering out-of-format in one port and parts in another for a package, are the
+// validator difference docs/reference/implementation-differences.md records — never for the browser build.
+
+const ORIGIN = "https://github.com/acme/acme-tools"
+function namingCorpus() {
+  const seen = new Map()
+  const add = (input) => seen.set(JSON.stringify(input), input)
+  for (const vector of spec.vectors.name ?? []) add(vector.input)
+  let state = 0x9e3779b9
+  const random = () => {
+    state = (state + 0x6d2b79f5) | 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+  const pick = (values) => values[Math.floor(random() * values.length)]
+  const absent = Symbol("absent")
+  const ecosystems = ["npm", "pypi", "cargo", "vscode-extension", "xpto", "NPM", "npm ", "npm\n", "", "n/a", "npm/@acme", "pkg:npm", "c++", "1npm"]
+  const names = ["x", "@scope/x", "%40scope/x", "a/b", "x y", "x@1", "@", "@x", "x=1", "x&1", "x/", "x\n", "%40", "x/@1", "", "é", "x‮b"]
+  const versions = [absent, "1.0.0", "1.0.0%2Bb", "", "1/a", "1@2", "v1", "release%2F1.0", "x%401.0.0", "1=2", "1&2", "1?2", "1\n", "1/\u0301a"]
+  const folderNames = ["acme-tools", "x", "a/b", "", "..", ".hidden", "a b", "x/@1"]
+  const origins = [absent, ORIGIN, `${ORIGIN}.git`, "git@github.com:acme/acme-tools.git", "", "https://GitHub.com/acme/x", "https://github.com/acme/x/"]
+  const subpaths = [absent, "a.ts", "docs/guide.md", "", "../etc", "a/../b", "a/%2e%2E", "%2E/a", ".github/x", "...", "a//b", "a/%2", "%2Ex", "..\n", "my file.md", "a/./b", "#x"]
+  const set = (object, key, value) => (value === absent ? object : { ...object, [key]: value })
+  for (let i = 0; i < 4000; i += 1) {
+    const input = {}
+    if (random() < 0.75) input.package = set({ ecosystem: pick(ecosystems), name: pick(names), published: random() < 0.5 }, "version", pick(versions))
+    if (random() < 0.75) input.folder = set({ name: pick(folderNames) }, "origin", pick(origins))
+    const subpath = pick(subpaths)
+    if (subpath !== absent) input.subpath = subpath
+    const use = { type: random() < 0.5 ? "package" : "folder" }
+    for (const flag of ["version", "subpath", "origin"]) {
+      const roll = random()
+      if (roll < 0.4) use[flag] = true
+      else if (roll < 0.6) use[flag] = false
+    }
+    input.use = use
+    add(input)
+  }
+  return [...seen.values()].map((input) => JSON.stringify(input))
+}
+
+// Each line is outside the schema in exactly one way.
+const OUTSIDE = [
+  `{}`,
+  `null`,
+  `[]`,
+  `{"use":{}}`,
+  `{"use":{"type":"other"}}`,
+  `{"use":{"type":5}}`,
+  `{"folder":{"name":"x"},"use":{"type":"folder","subpath":"yes"}}`,
+  `{"folder":{"name":"x"},"use":{"type":"folder","origin":1}}`,
+  `{"package":{"ecosystem":"npm","name":"x","published":"true"},"use":{"type":"package"}}`,
+  `{"package":{"ecosystem":"npm","name":"x"},"use":{"type":"package"}}`,
+  `{"package":{"ecosystem":"npm","published":true},"use":{"type":"package"}}`,
+  `{"package":{"name":"x","published":true},"use":{"type":"package"}}`,
+  `{"package":{"ecosystem":"npm","name":"x","published":true,"version":1},"use":{"type":"package"}}`,
+  `{"package":{"ecosystem":"npm","name":"x","published":true,"version":null},"use":{"type":"package"}}`,
+  `{"package":null,"folder":{"name":"x"},"use":{"type":"folder"}}`,
+  `{"package":5,"folder":{"name":"x"},"use":{"type":"folder"}}`,
+  `{"folder":{},"use":{"type":"folder"}}`,
+  `{"folder":{"name":null},"use":{"type":"folder"}}`,
+  `{"folder":{"name":"x","origin":5},"use":{"type":"folder"}}`,
+  `{"folder":{"name":"x","origin":null},"use":{"type":"folder"}}`,
+  `{"folder":{"name":"x"},"subpath":5,"use":{"type":"folder"}}`,
+  `{"folder":{"name":"x"},"subpath":null,"use":{"type":"folder"}}`,
+  `{"folder":{"name":"x"},"use":{"type":"folder"},"extra":1}`,
+  `{"folder":{"name":"x","extra":1},"use":{"type":"folder"}}`,
+  `{"folder":{"name":"x"},"use":{"type":"folder","extra":true}}`,
+  `{"package":{"ecosystem":"npm","name":"x","published":true,"extra":1},"use":{"type":"package"}}`,
+  `{"package":{"ecosystem":"npm","name":["x"],"published":true},"use":{"type":"package"}}`,
+  `{"package":{"ecosystem":1,"name":"x","published":true},"use":{"type":"package"}}`,
+  `{"package":{"ecosystem":"npm","name":"x","published":true},"use":{"type":"package","version":"yes"}}`,
+  `{"package":{"ecosystem":"npm","name":"x","published":1},"use":{"type":"package"}}`,
+  `{"folder":{"name":"x"},"use":1}`,
+  `{"folder":{"name":"x"},"use":[]}`,
+  `{"folder":"x","use":{"type":"folder"}}`,
+  `{"folder":{"name":"x"},"package":[],"use":{"type":"folder"}}`,
+  `{"folder":{"name":{"x":1}},"use":{"type":"folder"}}`,
+  `{"folder":{"name":"x"},"use":{"type":"folder","subpath":null}}`,
+  `not json`,
+  `{"folder":{"name":"x"`,
+]
+const THREW = JSON.stringify({ threw: "not a NameInput" })
+
+const namingInputs = namingCorpus()
+const knownInputs = new Set()
+if (reference !== null) {
+  for (const [index, [name]] of ports.entries()) {
+    if (index === 0 || parseRuns[index].error || parseRuns[index].rows.length !== inputs.length) continue
+    for (const [row, input] of inputs.entries()) {
+      const { differences, known: isKnown } = compare(name, reference[row], parseRuns[index].rows[row], input)
+      if (differences.length > 0 && isKnown) knownInputs.add(`${name}\u0000${input}`)
+    }
+  }
+}
+const withBrowser = (name, args) => (name === "typescript-browser" ? [...args, "--browser"] : args)
+const rawLines = (launcher, label, args, lines, exitCodes) =>
+  launcher.then(
+    ([command, prefix]) =>
+      limited(label, () => port(command, [...prefix, ...args], lines, { parse: false, raw: true, exitCodes }).then((stdout) => stdout.trim().split("\n"))),
+    (error) => ({ error }),
+  )
+const namingRuns = await Promise.all(
+  ports.map(([name, launcher]) =>
+    Promise.all([
+      rawLines(launcher, `${name} (describe)`, withBrowser(name, ["--describe"]), inputs, [0]),
+      rawLines(launcher, `${name} (name)`, withBrowser(name, ["--name"]), namingInputs, [0]),
+      rawLines(launcher, `${name} (name, outside the schema)`, withBrowser(name, ["--name"]), OUTSIDE, [1]),
+    ]),
+  ),
+)
+
+let namingFailures = 0
+const candidates = []
+const purlCandidate = (line, mine, theirs) =>
+  JSON.parse(line).use?.type === "package" &&
+  [mine, theirs].includes(JSON.stringify({ refusal: "out-of-format" })) &&
+  [mine, theirs].some((row) => row.startsWith(`{"observations"`))
+let namingKnown = 0
+const namingReference = namingRuns[0]
+const passes = [
+  ["describe", inputs],
+  ["name", namingInputs],
+  ["name, outside the schema", OUTSIDE],
+]
+for (const [index, [name]] of ports.entries()) {
+  for (const [pass, [label, lines]] of passes.entries()) {
+    const { rows, error } = namingRuns[index][pass]
+    if (error) {
+      console.error(`${name} (${label}): could not run — ${error.message}`)
+      namingFailures += 1
+      continue
+    }
+    if (rows.length !== lines.length) {
+      console.error(`${name} (${label}): produced ${rows.length} rows for ${lines.length} lines`)
+      namingFailures += 1
+      continue
+    }
+    let shown = 0
+    for (const [row, line] of lines.entries()) {
+      const theirs = rows[row]
+      if (label === "name, outside the schema") {
+        if (theirs === THREW) continue
+        namingFailures += 1
+        if (shown++ < 20) console.error(`${name} (${label}): ${line}\n  expected ${THREW}, got ${theirs}`)
+        continue
+      }
+      if (index === 0) continue
+      const mine = namingReference[pass].rows?.[row]
+      if (mine === undefined || mine === theirs) continue
+      const exempt = !SHARES_THE_REFERENCE_VALIDATOR.has(name) && (
+        (label === "describe" && knownInputs.has(`${name}\u0000${line}`)) ||
+        (label === "name" && purlCandidate(line, mine, theirs))
+      )
+      if (exempt) {
+        // Held until its cause is checked: a candidate counts as a known edge only when the port that refused
+        // reads the identifier the other side built as malformed. Without that, any refusal a port invents
+        // for a package hides under this rule (a review planted one; 385 edges, every gate green).
+        candidates.push({ name, label, line, mine, theirs })
+        continue
+      }
+      namingFailures += 1
+      if (shown++ < 20) console.error(`${name} (${label}): ${line}\n  reference ${mine}, ${name} ${theirs}`)
+    }
+  }
+}
+// The cause check. For each candidate, the refusing side parses `ref:pkg:<locator>` the accepting side built;
+// `name()` puts no qualifier on a package, so that string is the whole identifier.
+const REFUSED = JSON.stringify({ refusal: "out-of-format" })
+const byRefuser = new Map()
+for (const c of candidates) {
+  const [refuser, accepted] = c.theirs === REFUSED ? [c.name, c.mine] : [ports[0][0], c.theirs]
+  c.refuser = refuser
+  c.id = `ref:pkg:${JSON.parse(accepted).parts.locator}`
+  if (!byRefuser.has(refuser)) byRefuser.set(refuser, new Set())
+  byRefuser.get(refuser).add(c.id)
+}
+const verdicts = new Map()
+await Promise.all(
+  [...byRefuser].map(async ([refuser, ids]) => {
+    const [, launcher, parseArgs] = ports.find(([portName]) => portName === refuser)
+    const list = [...ids]
+    const { rows, error } = await launch(launcher, `${refuser} (cause check)`, parseArgs, list)
+    if (error) throw error
+    list.forEach((id, i) => verdicts.set(`${refuser}\u0000${id}`, rows[i].status))
+  }),
+)
+for (const c of candidates) {
+  if (verdicts.get(`${c.refuser}\u0000${c.id}`) === "malformed") {
+    namingKnown += 1
+    continue
+  }
+  namingFailures += 1
+  console.error(`${c.name} (${c.label}): ${c.line}\n  reference ${c.mine}, ${c.name} ${c.theirs} — not a purl-validity edge: ${c.refuser} parses ${c.id} as ${verdicts.get(`${c.refuser}\u0000${c.id}`)}`)
+}
+const namingSuffix = namingKnown > 0 ? `, ${namingKnown} known purl-validity edge${namingKnown === 1 ? "" : "s"}` : ""
+console.log(`differential: ${inputs.length} describe + ${namingInputs.length} name + ${OUTSIDE.length} outside-schema lines × ${ports.length} implementations, ${namingFailures} disagreement${namingFailures === 1 ? "" : "s"}${namingSuffix}`)
+process.exit(failures === 0 && pairFailures === 0 && namingFailures === 0 ? 0 : 1)
