@@ -6961,6 +6961,248 @@
      },
      "observations": []
     }
+   },
+   {
+    "name": "an ecosystem opening on an uppercase letter is refused",
+    "input": {
+     "package": {
+      "ecosystem": "Npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an uppercase letter inside an ecosystem is refused",
+    "input": {
+     "package": {
+      "ecosystem": "nPm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an ecosystem opening on a digit is refused",
+    "input": {
+     "package": {
+      "ecosystem": "1npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an ecosystem opening on a dot is refused",
+    "input": {
+     "package": {
+      "ecosystem": ".npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an ecosystem opening on a dash is refused",
+    "input": {
+     "package": {
+      "ecosystem": "-npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an underscore in an ecosystem is refused",
+    "input": {
+     "package": {
+      "ecosystem": "a_b",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an ecosystem with a trailing newline is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm\n",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a one-letter ecosystem is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "a",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "a/x@1.0.0"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a digit, a dot and a dash inside an ecosystem are accepted",
+    "input": {
+     "package": {
+      "ecosystem": "a9.b-c",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "a9.b-c/x@1.0.0"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a package subpath segment opening on two dots is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "subpath": "..a",
+     "use": {
+      "type": "package",
+      "version": true,
+      "subpath": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/x@1.0.0/..a"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a package subpath ending in a percent sign is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "subpath": "a%",
+     "use": {
+      "type": "package",
+      "version": true,
+      "subpath": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/x@1.0.0/a%"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a truncated escape in a package subpath is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "subpath": "a/%2",
+     "use": {
+      "type": "package",
+      "version": true,
+      "subpath": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/x@1.0.0/a/%2"
+     },
+     "observations": []
+    }
    }
   ],
   "describe": [

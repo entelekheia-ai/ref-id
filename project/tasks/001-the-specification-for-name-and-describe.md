@@ -196,6 +196,10 @@ Add two modes to this port's line-protocol entry point, beside `--pairs`:
   itself must check the segments after decoding.
 - Ruling: a name with a leading, trailing or doubled `/` is refused. — such a `/` separates no namespace from
   no name, and `acme/` with version `1` gives `acme/@1`, which `describe()` reads as having no version.
+- Reviewed: 1164d01..940ded0 (the review fixes and the `ecosystem` pattern), one `ref-id-reviewer` run.
+- Deferred minor: the Swift line protocol (`Sources/RefIdConformance/main.swift`) drops a leading byte order
+  mark from a JSON string, so `--name` answers for a different value than it was given; the library called
+  directly refuses it.
 
 ## Closure
 

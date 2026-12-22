@@ -230,7 +230,8 @@ function folderParts(target: string, root: string, name: string, origin?: string
 }
 
 /**
- * What a `name()` refusal is reported as. `out-of-format` means the composed parts did not build, so `build()` is
+ * What a `name()` refusal is reported as. `out-of-format` means a package field
+ * is outside its pattern or the composed parts did not build; a folder has no field pattern, so `build()` is
  * asked once about the same parts to recover the `part` it refused and its message — the reserved-character reason
  * the locator gave before this script called `name()`. Any other refusal carries its code. `path` and `origin` are
  * what `name()` was given, so the parts rebuilt here are the ones it tried.

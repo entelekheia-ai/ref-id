@@ -33,7 +33,11 @@ parse of the identifier in the first column; `ok` means the implementation accep
 | `ref:pkg:npm/x@` — an `@` with no version after it | ok | ok | malformed | ok |
 | `ref:pkg:npm/x@1/a//b`, `ref:pkg:npm/x@1//a`, `ref:pkg:npm/x@1/a/` — an empty segment in the subpath | ok | malformed | ok | ok |
 | `ref:pkg:npm/@x@1.0.0` — a scoped name with nothing after the scope | ok | ok | malformed | malformed |
-| `ref:pkg:vscode-extension/x@1.0.0` — a type that requires a namespace, without one | ok | malformed | ok | ok |
+| `ref:pkg:vscode-extension/x@1.0.0` — no namespace, on a type whose library may require one; the answer varies by type | ok | malformed | ok | ok |
+| `ref:pkg:maven/x@1.0.0` — the same | malformed | ok | ok | ok |
+| `ref:pkg:swift/x@1.0.0` — the same | malformed | malformed | ok | ok |
+| `ref:pkg:cargo/a/x@1.0.0`, and `pypi`, `gem`, `nuget` — a namespace, on a type whose library may refuse one | ok | malformed | ok | ok |
+| `ref:pkg:oci/a/x@1.0.0`, `ref:pkg:mlflow/a/x@1.0.0` — the same | malformed | malformed | ok | ok |
 | `ref:pkg: npm/x@1` — whitespace before the type | ok | malformed | malformed | ok |
 | `ref:pkg:npm/a@1%zz` — an escape that does not decode, in the version | malformed | ok | ok | ok |
 | `ref:pkg:npm/a%zz@1` — the same in the name | malformed | ok | ok | ok |
@@ -72,6 +76,7 @@ wrong here; each follows its library.
   field is informational and depends on which implementation produced it.
 - **An identifier minted by one implementation and read by another** is safe as long as its Package URL
   avoids the shapes in the validity table: a percent-escape that does not decode, a trailing `/`, an empty
-  name or version, whitespace, and an encoded `#` in a nested npm namespace.
+  name or version, an empty subpath segment, a namespace missing from a type that requires one or added to a
+  type that takes none, whitespace, and an encoded `#` in a nested npm namespace.
 - **Treat a `malformed` at `locator` on a `pkg` identifier that another implementation accepted** as one
   of the rows above before treating it as a defect.
