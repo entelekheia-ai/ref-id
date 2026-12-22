@@ -112,6 +112,9 @@ def _qualifiers(spec: Spec, text: str) -> dict[str, str]:
 def _canonical_package_url(spec: Spec, locator: str) -> str:
     """`packageUrl.steps`, in order: the canonical spelling of a locator, or `_Malformed` / `UnicodeError`."""
     locator.encode("utf-8")  # a lone surrogate has no encoding, wherever it sits
+    never_raw = [(int(first, 16), int(last, 16)) for first, last in spec.value("packageUrl", "neverRaw") or []]
+    if any(first <= ord(char) <= last for char in set(locator) for first, last in never_raw):
+        raise _Malformed
     split = split_version(locator)
     version: str | None = None
     subpath: str | None = None

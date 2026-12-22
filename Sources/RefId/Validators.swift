@@ -211,12 +211,22 @@ enum PackageURL {
         let grammar = try Grammar.of(spec)
         let typePattern = try grammar.pattern(spec.string("packageUrl", "type"))
         let keyPattern = try grammar.pattern(spec.string("packageUrl", "qualifierKey"))
-        guard delegated.hasBytePrefix(prefix),
+        guard delegated.hasBytePrefix(prefix), !holdsNeverRaw(spec, delegated),
               var parsed = read(Array(delegated.utf8.dropFirst(prefix.utf8.count)), typePattern, keyPattern) else {
             return Validation(ok: false, canonical: nil)
         }
         normalise(spec, &parsed)
         return Validation(ok: true, canonical: write(spec, parsed))
+    }
+
+    /// Whether the text holds a character of `spec.packageUrl.neverRaw`, ranges of code points in hexadecimal.
+    private static func holdsNeverRaw(_ spec: Spec, _ text: String) -> Bool {
+        let declared = spec.dictionary("packageUrl")["neverRaw"] as? [[String]] ?? []
+        let ranges = declared.compactMap { range -> ClosedRange<UInt32>? in
+            guard range.count == 2, let first = UInt32(range[0], radix: 16), let last = UInt32(range[1], radix: 16), first <= last else { return nil }
+            return first...last
+        }
+        return text.unicodeScalars.contains { scalar in ranges.contains { $0.contains(scalar.value) } }
     }
 
     private static func read(_ locator: [UInt8], _ typePattern: Regex<AnyRegexOutput>, _ keyPattern: Regex<AnyRegexOutput>) -> Parsed? {

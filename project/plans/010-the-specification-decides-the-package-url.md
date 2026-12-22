@@ -159,12 +159,15 @@ which the manifest's `"0.7"` already admits, changes `&` in a qualifier value.
 
 ### What breaks
 
-These shapes, `ok` today in the implementations named, become `malformed`.
+These shapes, `ok` in the implementations named as published in 0.8.0 (specification 1.7.0), become
+`malformed`. The parse and `describe()` answers of the four were compared with that release: `describe()`
+goes from facts to null on these shapes alone.
 The changeset lists them.
 
 | Shape | Example | Breaks |
 |---|---|---|
 | repeated qualifier key | `npm/x@1?a=1&a=2` | all four |
+| a raw control, invisible or text-reordering character, anywhere in the locator | U+202E in a name | all four |
 | a second raw `@` in the version, or a raw `@` in the qualifiers of an unversioned package | `npm/x@1@2`, `npm/x?a=b@c` | all four |
 | `.` or `..` as a namespace segment or name | `npm/a/%2E%2E/x@1` | all four |
 | `.` or `..` in the subpath | `npm/x@1/../b` | TypeScript, Swift, Python |
@@ -178,7 +181,7 @@ The changeset lists them.
 | `_` in the type; a name ending in `/` | `n_m/x@1`, `npm/x/` | Python |
 | name opening on a raw `@` | `npm/@x@1.0.0`, `npm/acme/@1`, `npm/@ac` | TypeScript and Rust; TypeScript and Python; TypeScript |
 | qualifier without `=` | `npm/x@1?a` | TypeScript, Rust |
-| malformed qualifier key | `npm/x@1?1a=x` | Swift |
+| malformed qualifier key | `npm/x@1?1a=x`, `npm/x@1?a%62=x` | Swift; TypeScript and Swift |
 
 ### What else follows the rule
 
@@ -350,6 +353,23 @@ the branch merges only with all four green. Track 6 depends on 2–5, and Track 
   Rationale: the maintainer decided that Plan-009 publishes before Plan-010, so the correction has to be in
   that release. Track 1 waits for it, since it edits `spec/ref-id.json` and its copies.
   Date / Author: 2026-12-22 / Danilo Borges, relayed by the coordinating session
+
+- Decision: Question 13. A raw control, invisible or text-reordering character in a `pkg` locator is
+  malformed, the subpath included; percent-encoded it is read. A: keep accepting it raw, encoded in
+  `canonical`. B: refuse it.
+  Rationale: B, "refuse it when it comes raw, let us move closer to purl". The standard admits such a
+  character only encoded, and raw it can disguise a name.
+  Date / Author: 2026-12-22 / Danilo Borges
+
+- Decision: The characters of question 13 are listed in `packageUrl.neverRaw` as code point ranges: the
+  control characters, the line and paragraph separators, and the zero-width, bidirectional and other
+  invisible format characters. A space, a letter outside ASCII, a combining mark and a variation selector
+  stay accepted raw.
+  Rationale: a Unicode category would give a different answer per runtime; the ones left out are visible or
+  part of ordinary spelling.
+  Date / Author: 2026-12-22 / the plan's session, reversible by Danilo Borges
+
+---
 
 ## Outcomes & Retrospective
 

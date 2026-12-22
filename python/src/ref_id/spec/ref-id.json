@@ -170,9 +170,10 @@
   "description": "When a pkg locator is valid, and how its canonical form is spelled. Every implementation reads the locator itself under this rule. ok means the locator can be read: it claims nothing about the rules a registry has of its own, such as a namespace a type requires or forbids.",
   "reference": "ECMA-427, Clause 5 and Annex C; https://github.com/package-url/purl-spec",
   "steps": [
+   "malformed when the locator as written holds a character of neverRaw, wherever it sits. Before the subpath such a character is written percent-encoded; in the subpath, which is raw text, it has no spelling",
    "cut the subpath: find the first @ that is neither the first character of the locator nor preceded by /; the first / after it ends the package, and whatever follows that / is the subpath. This is the cut comparison and describe() use. With no such @, or no / after it, there is no subpath",
    "cut the qualifiers: in what precedes the subpath, everything after the first ? is the qualifiers",
-   "cut the version: in what precedes the qualifiers, everything after the @ of the first step is the version. Malformed when that @ lies inside the qualifiers, when the version is empty, or when the version holds another raw @",
+   "cut the version: in what precedes the qualifiers, everything after the @ that cut the subpath is the version. Malformed when that @ lies inside the qualifiers, when the version is empty, or when the version holds another raw @",
    "drop every / the remainder opens on; the type runs to the next /, and must match type. What follows is split on /: the last piece is the name, and the others are the namespace segments, of which the empty ones are dropped. Malformed when the name is absent or empty, or opens on a raw @",
    "decode each namespace segment, the name, the version and each qualifier value once: %XX is one octet, any other character is its UTF-8 octets. Malformed when a % does not begin two hexadecimal digits, or when the octets are not well-formed UTF-8. The subpath is never decoded",
    "malformed when a decoded namespace segment holds a /, or when a decoded namespace segment or the decoded name is exactly . or ..",
@@ -185,13 +186,60 @@
   "departures": [
    "a subpath follows the version after a /, not after a #, and is raw text: a % in it is a character of a file name, so it is written %25 in the canonical form",
    "lowercase folds A to Z only, where the standard asks for the full Unicode mapping: the runtimes ship different Unicode tables, and one rule has to give one answer",
-   "a character the standard admits only percent-encoded is accepted raw and encoded in the canonical form, control characters included; escape an identifier before showing it",
+   "a character the standard admits only percent-encoded is accepted raw and encoded in the canonical form, such as a space or an accented letter; the characters of neverRaw are the exception, and are refused as the standard asks",
    "a violation of a type's own registry rules is not reported"
   ],
   "readBack": "the canonical form is stable: write it as a locator, by dropping pkg: and replacing # with / and decoding the subpath, and it has the same canonical form",
   "type": "^[A-Za-z][A-Za-z0-9.-]*$",
   "qualifierKey": "^[A-Za-z][A-Za-z0-9._-]*$",
   "literal": "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-_~:",
+  "neverRaw": [
+   [
+    "0000",
+    "001F"
+   ],
+   [
+    "007F",
+    "009F"
+   ],
+   [
+    "00AD",
+    "00AD"
+   ],
+   [
+    "061C",
+    "061C"
+   ],
+   [
+    "180E",
+    "180E"
+   ],
+   [
+    "200B",
+    "200F"
+   ],
+   [
+    "2028",
+    "202E"
+   ],
+   [
+    "2060",
+    "206F"
+   ],
+   [
+    "FEFF",
+    "FEFF"
+   ],
+   [
+    "FFF9",
+    "FFFB"
+   ],
+   [
+    "E0000",
+    "E007F"
+   ]
+  ],
+  "neverRawNote": "ranges of code points in hexadecimal, both ends included: the control characters, the line and paragraph separators, and the characters that show nothing or reorder the text around them, which can make one name look like another. Listed as ranges, never as Unicode categories, because the runtimes ship different Unicode tables",
   "operations": {
    "lowercase": "A to Z become a to z; every other character stays",
    "collapse": "each run of one or more of characters, in any mix, becomes one to",
@@ -4645,29 +4693,19 @@
     }
    },
    {
-    "name": "purl: a tab in the name is encoded, never dropped",
+    "name": "purl: a raw tab in the name is refused, never dropped",
     "input": "ref:pkg:npm/a\tb@1",
     "expect": {
-     "status": "ok",
-     "version": 1,
-     "qualifiers": [],
-     "fragment": null,
-     "type": "pkg",
-     "locator": "npm/a\tb@1",
-     "canonical": "pkg:npm/a%09b@1"
+     "status": "malformed",
+     "part": "locator"
     }
    },
    {
-    "name": "purl: a NUL in the version is encoded",
+    "name": "purl: a raw NUL in the version is refused",
     "input": "ref:pkg:npm/a@1\u0000b",
     "expect": {
-     "status": "ok",
-     "version": 1,
-     "qualifiers": [],
-     "fragment": null,
-     "type": "pkg",
-     "locator": "npm/a@1\u0000b",
-     "canonical": "pkg:npm/a@1%00b"
+     "status": "malformed",
+     "part": "locator"
     }
    },
    {
@@ -4684,29 +4722,19 @@
     }
    },
    {
-    "name": "purl: a direction override in the name is encoded",
+    "name": "purl: a raw direction override in the name is refused",
     "input": "ref:pkg:npm/a\u202eb@1",
     "expect": {
-     "status": "ok",
-     "version": 1,
-     "qualifiers": [],
-     "fragment": null,
-     "type": "pkg",
-     "locator": "npm/a\u202eb@1",
-     "canonical": "pkg:npm/a%E2%80%AEb@1"
+     "status": "malformed",
+     "part": "locator"
     }
    },
    {
-    "name": "purl: a direction override in the subpath is encoded",
+    "name": "purl: a raw direction override in the subpath is refused",
     "input": "ref:pkg:npm/a@1/s\u202et",
     "expect": {
-     "status": "ok",
-     "version": 1,
-     "qualifiers": [],
-     "fragment": null,
-     "type": "pkg",
-     "locator": "npm/a@1/s\u202et",
-     "canonical": "pkg:npm/a@1#s%E2%80%AEt"
+     "status": "malformed",
+     "part": "locator"
     }
    },
    {
@@ -5249,6 +5277,392 @@
     "expect": {
      "status": "malformed",
      "part": "by"
+    }
+   },
+   {
+    "name": "purl: a raw NUL in the namespace is refused",
+    "input": "ref:pkg:npm/n\u0000s/a@1",
+    "expect": {
+     "status": "malformed",
+     "part": "locator"
+    }
+   },
+   {
+    "name": "purl: a raw NUL in a qualifier value is refused",
+    "input": "ref:pkg:npm/a@1?k=v\u0000w",
+    "expect": {
+     "status": "malformed",
+     "part": "locator"
+    }
+   },
+   {
+    "name": "purl: a raw NUL in a qualifier with an empty key is refused at the locator",
+    "input": "ref:pkg:npm/a@1?\u0000",
+    "expect": {
+     "status": "malformed",
+     "part": "locator"
+    }
+   },
+   {
+    "name": "purl: raw U+001F in the name is refused",
+    "input": "ref:pkg:npm/a\u001fb@1",
+    "expect": {
+     "status": "malformed",
+     "part": "locator"
+    }
+   },
+   {
+    "name": "purl: raw U+007F in the name is refused",
+    "input": "ref:pkg:npm/a\u007fb@1",
+    "expect": {
+     "status": "malformed",
+     "part": "locator"
+    }
+   },
+   {
+    "name": "purl: raw U+009F in the name is refused",
+    "input": "ref:pkg:npm/a\u009fb@1",
+    "expect": {
+     "status": "malformed",
+     "part": "locator"
+    }
+   },
+   {
+    "name": "purl: raw U+00AD in the name is refused",
+    "input": "ref:pkg:npm/a\u00adb@1",
+    "expect": {
+     "status": "malformed",
+     "part": "locator"
+    }
+   },
+   {
+    "name": "purl: raw U+061C in the name is refused",
+    "input": "ref:pkg:npm/a\u061cb@1",
+    "expect": {
+     "status": "malformed",
+     "part": "locator"
+    }
+   },
+   {
+    "name": "purl: raw U+180E in the name is refused",
+    "input": "ref:pkg:npm/a\u180eb@1",
+    "expect": {
+     "status": "malformed",
+     "part": "locator"
+    }
+   },
+   {
+    "name": "purl: raw U+200B in the name is refused",
+    "input": "ref:pkg:npm/a\u200bb@1",
+    "expect": {
+     "status": "malformed",
+     "part": "locator"
+    }
+   },
+   {
+    "name": "purl: raw U+200F in the name is refused",
+    "input": "ref:pkg:npm/a\u200fb@1",
+    "expect": {
+     "status": "malformed",
+     "part": "locator"
+    }
+   },
+   {
+    "name": "purl: raw U+2028 in the name is refused",
+    "input": "ref:pkg:npm/a\u2028b@1",
+    "expect": {
+     "status": "malformed",
+     "part": "locator"
+    }
+   },
+   {
+    "name": "purl: raw U+2060 in the name is refused",
+    "input": "ref:pkg:npm/a\u2060b@1",
+    "expect": {
+     "status": "malformed",
+     "part": "locator"
+    }
+   },
+   {
+    "name": "purl: raw U+206F in the name is refused",
+    "input": "ref:pkg:npm/a\u206fb@1",
+    "expect": {
+     "status": "malformed",
+     "part": "locator"
+    }
+   },
+   {
+    "name": "purl: raw U+FEFF in the name is refused",
+    "input": "ref:pkg:npm/a\ufeffb@1",
+    "expect": {
+     "status": "malformed",
+     "part": "locator"
+    }
+   },
+   {
+    "name": "purl: raw U+FFF9 in the name is refused",
+    "input": "ref:pkg:npm/a\ufff9b@1",
+    "expect": {
+     "status": "malformed",
+     "part": "locator"
+    }
+   },
+   {
+    "name": "purl: raw U+FFFB in the name is refused",
+    "input": "ref:pkg:npm/a\ufffbb@1",
+    "expect": {
+     "status": "malformed",
+     "part": "locator"
+    }
+   },
+   {
+    "name": "purl: raw U+E0000 in the name is refused",
+    "input": "ref:pkg:npm/a\udb40\udc00b@1",
+    "expect": {
+     "status": "malformed",
+     "part": "locator"
+    }
+   },
+   {
+    "name": "purl: raw U+E007F in the name is refused",
+    "input": "ref:pkg:npm/a\udb40\udc7fb@1",
+    "expect": {
+     "status": "malformed",
+     "part": "locator"
+    }
+   },
+   {
+    "name": "purl: raw U+0020, beside a refused range, is read",
+    "input": "ref:pkg:npm/a b@1",
+    "expect": {
+     "status": "ok",
+     "version": 1,
+     "qualifiers": [],
+     "fragment": null,
+     "type": "pkg",
+     "locator": "npm/a b@1",
+     "canonical": "pkg:npm/a%20b@1"
+    }
+   },
+   {
+    "name": "purl: raw U+007E, beside a refused range, is read",
+    "input": "ref:pkg:npm/a~b@1",
+    "expect": {
+     "status": "ok",
+     "version": 1,
+     "qualifiers": [],
+     "fragment": null,
+     "type": "pkg",
+     "locator": "npm/a~b@1",
+     "canonical": "pkg:npm/a~b@1"
+    }
+   },
+   {
+    "name": "purl: raw U+00A0, beside a refused range, is read",
+    "input": "ref:pkg:npm/a\u00a0b@1",
+    "expect": {
+     "status": "ok",
+     "version": 1,
+     "qualifiers": [],
+     "fragment": null,
+     "type": "pkg",
+     "locator": "npm/a\u00a0b@1",
+     "canonical": "pkg:npm/a%C2%A0b@1"
+    }
+   },
+   {
+    "name": "purl: raw U+00AC, beside a refused range, is read",
+    "input": "ref:pkg:npm/a\u00acb@1",
+    "expect": {
+     "status": "ok",
+     "version": 1,
+     "qualifiers": [],
+     "fragment": null,
+     "type": "pkg",
+     "locator": "npm/a\u00acb@1",
+     "canonical": "pkg:npm/a%C2%ACb@1"
+    }
+   },
+   {
+    "name": "purl: raw U+00AE, beside a refused range, is read",
+    "input": "ref:pkg:npm/a\u00aeb@1",
+    "expect": {
+     "status": "ok",
+     "version": 1,
+     "qualifiers": [],
+     "fragment": null,
+     "type": "pkg",
+     "locator": "npm/a\u00aeb@1",
+     "canonical": "pkg:npm/a%C2%AEb@1"
+    }
+   },
+   {
+    "name": "purl: raw U+200A, beside a refused range, is read",
+    "input": "ref:pkg:npm/a\u200ab@1",
+    "expect": {
+     "status": "ok",
+     "version": 1,
+     "qualifiers": [],
+     "fragment": null,
+     "type": "pkg",
+     "locator": "npm/a\u200ab@1",
+     "canonical": "pkg:npm/a%E2%80%8Ab@1"
+    }
+   },
+   {
+    "name": "purl: raw U+2010, beside a refused range, is read",
+    "input": "ref:pkg:npm/a\u2010b@1",
+    "expect": {
+     "status": "ok",
+     "version": 1,
+     "qualifiers": [],
+     "fragment": null,
+     "type": "pkg",
+     "locator": "npm/a\u2010b@1",
+     "canonical": "pkg:npm/a%E2%80%90b@1"
+    }
+   },
+   {
+    "name": "purl: raw U+2027, beside a refused range, is read",
+    "input": "ref:pkg:npm/a\u2027b@1",
+    "expect": {
+     "status": "ok",
+     "version": 1,
+     "qualifiers": [],
+     "fragment": null,
+     "type": "pkg",
+     "locator": "npm/a\u2027b@1",
+     "canonical": "pkg:npm/a%E2%80%A7b@1"
+    }
+   },
+   {
+    "name": "purl: raw U+202F, beside a refused range, is read",
+    "input": "ref:pkg:npm/a\u202fb@1",
+    "expect": {
+     "status": "ok",
+     "version": 1,
+     "qualifiers": [],
+     "fragment": null,
+     "type": "pkg",
+     "locator": "npm/a\u202fb@1",
+     "canonical": "pkg:npm/a%E2%80%AFb@1"
+    }
+   },
+   {
+    "name": "purl: raw U+205F, beside a refused range, is read",
+    "input": "ref:pkg:npm/a\u205fb@1",
+    "expect": {
+     "status": "ok",
+     "version": 1,
+     "qualifiers": [],
+     "fragment": null,
+     "type": "pkg",
+     "locator": "npm/a\u205fb@1",
+     "canonical": "pkg:npm/a%E2%81%9Fb@1"
+    }
+   },
+   {
+    "name": "purl: raw U+2070, beside a refused range, is read",
+    "input": "ref:pkg:npm/a\u2070b@1",
+    "expect": {
+     "status": "ok",
+     "version": 1,
+     "qualifiers": [],
+     "fragment": null,
+     "type": "pkg",
+     "locator": "npm/a\u2070b@1",
+     "canonical": "pkg:npm/a%E2%81%B0b@1"
+    }
+   },
+   {
+    "name": "purl: raw U+FE0F, beside a refused range, is read",
+    "input": "ref:pkg:npm/a\ufe0fb@1",
+    "expect": {
+     "status": "ok",
+     "version": 1,
+     "qualifiers": [],
+     "fragment": null,
+     "type": "pkg",
+     "locator": "npm/a\ufe0fb@1",
+     "canonical": "pkg:npm/a%EF%B8%8Fb@1"
+    }
+   },
+   {
+    "name": "purl: raw U+FEFE, beside a refused range, is read",
+    "input": "ref:pkg:npm/a\ufefeb@1",
+    "expect": {
+     "status": "ok",
+     "version": 1,
+     "qualifiers": [],
+     "fragment": null,
+     "type": "pkg",
+     "locator": "npm/a\ufefeb@1",
+     "canonical": "pkg:npm/a%EF%BB%BEb@1"
+    }
+   },
+   {
+    "name": "purl: raw U+FF00, beside a refused range, is read",
+    "input": "ref:pkg:npm/a\uff00b@1",
+    "expect": {
+     "status": "ok",
+     "version": 1,
+     "qualifiers": [],
+     "fragment": null,
+     "type": "pkg",
+     "locator": "npm/a\uff00b@1",
+     "canonical": "pkg:npm/a%EF%BC%80b@1"
+    }
+   },
+   {
+    "name": "purl: raw U+FFFC, beside a refused range, is read",
+    "input": "ref:pkg:npm/a\ufffcb@1",
+    "expect": {
+     "status": "ok",
+     "version": 1,
+     "qualifiers": [],
+     "fragment": null,
+     "type": "pkg",
+     "locator": "npm/a\ufffcb@1",
+     "canonical": "pkg:npm/a%EF%BF%BCb@1"
+    }
+   },
+   {
+    "name": "purl: raw U+E0080, beside a refused range, is read",
+    "input": "ref:pkg:npm/a\udb40\udc80b@1",
+    "expect": {
+     "status": "ok",
+     "version": 1,
+     "qualifiers": [],
+     "fragment": null,
+     "type": "pkg",
+     "locator": "npm/a\udb40\udc80b@1",
+     "canonical": "pkg:npm/a%F3%A0%82%80b@1"
+    }
+   },
+   {
+    "name": "purl: an encoded direction override is read",
+    "input": "ref:pkg:npm/a%E2%80%AEb@1",
+    "expect": {
+     "status": "ok",
+     "version": 1,
+     "qualifiers": [],
+     "fragment": null,
+     "type": "pkg",
+     "locator": "npm/a%E2%80%AEb@1",
+     "canonical": "pkg:npm/a%E2%80%AEb@1"
+    }
+   },
+   {
+    "name": "purl: an encoded zero-width joiner is read",
+    "input": "ref:pkg:npm/a%E2%80%8Db@1",
+    "expect": {
+     "status": "ok",
+     "version": 1,
+     "qualifiers": [],
+     "fragment": null,
+     "type": "pkg",
+     "locator": "npm/a%E2%80%8Db@1",
+     "canonical": "pkg:npm/a%E2%80%8Db@1"
     }
    }
   ],
@@ -8906,6 +9320,60 @@
      },
      "observations": []
     }
+   },
+   {
+    "name": "a raw direction override in a package name is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "published": true,
+      "name": "a\u202eb"
+     },
+     "use": {
+      "type": "package"
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a raw zero-width space in a version is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "published": true,
+      "name": "a",
+      "version": "1\u200b"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an encoded direction override in a package name is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "published": true,
+      "name": "a%E2%80%AEb"
+     },
+     "use": {
+      "type": "package"
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/a%E2%80%AEb"
+     },
+     "observations": []
+    }
    }
   ],
   "describe": [
@@ -9163,6 +9631,11 @@
    {
     "name": "a second raw @ makes the result null",
     "identifier": "ref:pkg:npm/x@1@2",
+    "expect": null
+   },
+   {
+    "name": "a raw direction override makes the result null",
+    "identifier": "ref:pkg:npm/a\u202eb@1",
     "expect": null
    }
   ]

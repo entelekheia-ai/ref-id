@@ -14,8 +14,15 @@ The specification now decides when a `pkg` locator is valid and how its `canonic
 - an encoded `/` in a namespace segment: `generic/a%2Fb/c@1`;
 - a segment that is exactly `.` or `..`, in the namespace, the name or the subpath: `npm/a/%2E%2E/x`, `npm/x@1/../b`;
 - a qualifier with no `=`, with a key that is not letters, digits, `.`, `-` and `_` after a first letter, or repeated: `npm/x@1?a`, `npm/x@1?a=1&a=2`;
+- a raw control character, or a raw character that shows nothing or reorders the text around it (a tab, U+202E, a zero-width space or joiner), anywhere in the locator. Before the subpath, write it encoded: `npm/a%E2%80%AEb@1`. In a subpath it has no spelling, so a file name holding one, such as an emoji built with a zero-width joiner, can no longer be named;
 - in TypeScript, a lone surrogate in the namespace, the name, the version or a qualifier value.
+
+A `malformed` identifier compares with nothing, itself included, and `describe()` returns null for it. `name()` refuses the same shapes as `out-of-format`, so a name such as `a/../x` or a version such as `1%zz` no longer composes.
+
+**A raw `/` in a qualifier value after a version opens the subpath**, as it did before in the implementations that accepted it: `npm/x@1?repository_url=https://e.com/a` is `ok` and reads as the value `https:` with the subpath `e.com/a`. Write the `/` as `%2F`.
 
 Other identifiers go the other way and are now `ok` in every language, because the rules of a single registry are no longer checked: `maven/x@1.0.0`, `cargo/a/x@1.0.0`, `npm/x@1/a//b`.
 
 The `canonical` field changes for some locators: npm keeps its case (`pkg:npm/%40AcMe/X@2.0.0`), a `+` is written `%2B`, and the lowercase rules cover `bitbucket`, `composer`, `github`, `hex`, `huggingface` (version), `pypi` and `qpkg` (namespace). Comparison reads the identifier as written, so no two identifiers that both stay `ok` compare differently.
+
+A release older than this one, given the new specification file through `loadSpecFrom`, checks the major version alone and ignores `packageUrl` without saying so.

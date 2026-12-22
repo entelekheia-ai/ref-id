@@ -69,6 +69,7 @@ export interface RefIdSpec {
     type: string
     qualifierKey: string
     literal: string
+    neverRaw: [string, string][]
     types: Record<string, { namespace?: PackageUrlStep[]; name?: PackageUrlStep[]; version?: PackageUrlStep[] }>
   }
   statuses: string[]

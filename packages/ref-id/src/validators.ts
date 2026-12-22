@@ -82,6 +82,11 @@ function readPackageUrl(spec: RefIdSpec, delegated: string): string | undefined 
   const typePattern = pattern(spec, rules.type)
   const keyPattern = pattern(spec, rules.qualifierKey)
   if (LONE_SURROGATE.test(delegated)) return undefined
+  const neverRaw = rules.neverRaw.map(([first, last]) => [Number.parseInt(first, 16), Number.parseInt(last, 16)] as const)
+  for (const character of delegated) {
+    const code = character.codePointAt(0) ?? 0
+    if (neverRaw.some(([first, last]) => first <= code && code <= last)) return undefined
+  }
   // The delegated string is the type-prefixed one; the rule reads what follows the prefix.
   const start = delegated.indexOf(FIELD) + 1
   const locator = delegated.slice(start)

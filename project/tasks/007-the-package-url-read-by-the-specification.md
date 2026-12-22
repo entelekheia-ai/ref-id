@@ -78,8 +78,8 @@ Existing tests that pin what a library answered are updated to the rule, each na
   it would drift — cost if wrong: one longer file to close.
 - Ruling: `version.mints` is reworded inside its first entry, not by a new key — no implementation reads
   it — cost if wrong: a consumer matching the exact string sees it change.
-- Ruling: a raw control character stays accepted and is encoded in `canonical` (open question 13, option A,
-  pending the maintainer) — it is today's behaviour — cost if wrong: one more refusal step and its vectors.
+- Ruling: question 13 was answered B; `packageUrl.neverRaw` names the characters by range, zero-width joiner
+  included — a category differs per runtime — cost if wrong: one range and its vectors.
 
 ## Closure
 

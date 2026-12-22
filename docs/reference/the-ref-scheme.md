@@ -267,10 +267,14 @@ A locator is malformed when:
 | a second raw `@` in the version, or a raw `@` in the qualifiers of an unversioned package | `npm/x@1@2`, `npm/x?a=b@c` |
 | no name, or a name that opens on a raw `@` | `npm`, `npm/x/`, `npm/acme/@1`, `npm/@x@1.0.0` |
 | a type outside `packageUrl.type` | `1npm/x`, `n_m/x`, a space before the type |
+| a raw control character, or one that shows nothing or reorders the text around it (`packageUrl.neverRaw`), wherever it sits | a tab, U+202E, a zero-width space |
 | an escape that does not decode to UTF-8, before the subpath | `npm/a@1%zz`, `npm/a@1%C3` |
 | an encoded `/` in a namespace segment | `generic/a%2Fb/c` |
 | a segment that is exactly `.` or `..`, encoded or not; in the subpath, only as written | `npm/%2E%2E/x`, `npm/x@1/../b` |
 | a qualifier with no `=`, a key outside `packageUrl.qualifierKey`, or a repeated key | `npm/x@1?a`, `npm/x@1?a=1&A=2` |
+
+**A raw `/` in a qualifier value after a version opens the subpath.** `npm/x@1?repository_url=https://e.com/a` is
+`ok`, with the value `https:` and the subpath `e.com/a`. Write the `/` as `%2F`.
 
 An empty namespace segment, an empty subpath segment and a qualifier with an empty value are dropped from the
 canonical form, and the identifier stays valid.
@@ -283,9 +287,10 @@ percent-encoded as UTF-8, in uppercase.
 **The canonical form is informational.** No comparison reads it: `pypi/Ref_ID@1` and `pypi/ref-id@1` are two
 identifiers. Store the identifier as written.
 
-**Escape an identifier before showing it.** A control character, or one that reverses the direction of the text,
-is accepted raw in a `pkg` locator, and can make one name look like another on a screen. The canonical form always
-carries it encoded.
+**A character that can disguise a name has to be written encoded.** Raw, U+202E reverses the text after it, and can
+make one name look like another on a screen. `npm/a%E2%80%AEb` is `ok`, and what a reader sees is the escape. In the
+subpath, which is raw text, such a character has no spelling, so a file whose name holds one cannot be named there. A
+space, an accented letter or an emoji is accepted raw, and so is a combining mark or a variation selector.
 
 ### The SWHID core form
 

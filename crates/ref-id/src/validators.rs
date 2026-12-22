@@ -75,8 +75,26 @@ fn package_url_pattern(spec: &Spec, key: &str, value: &str) -> Result<bool, RefI
     Grammar::of(spec)?.matches(spec, pattern, value)
 }
 
-/// Steps 1 to 8 of `packageUrl.steps`; `None` is malformed. One pass over each piece.
+/// Whether the text holds a character of `packageUrl.neverRaw`, ranges of code points in hexadecimal.
+fn holds_never_raw(spec: &Spec, text: &str) -> Result<bool, RefIdError> {
+    let refused = || RefIdError::SpecVersion("spec.packageUrl.neverRaw is not a list of code point ranges".to_string());
+    let code = |bound: &Value| bound.as_str().and_then(|hex| u32::from_str_radix(hex, 16).ok());
+    let ranges = spec
+        .value(&["packageUrl", "neverRaw"])
+        .and_then(Value::as_array)
+        .ok_or_else(refused)?
+        .iter()
+        .map(|range| Some((code(range.get(0)?)?, code(range.get(1)?)?)))
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(refused)?;
+    Ok(text.chars().any(|c| ranges.iter().any(|&(first, last)| (first..=last).contains(&u32::from(c)))))
+}
+
+/// Steps 1 to 9 of `packageUrl.steps`; `None` is malformed. One pass over each piece.
 fn read_package_url<'a>(spec: &Spec, locator: &'a str) -> Result<Option<PackageUrl<'a>>, RefIdError> {
+    if holds_never_raw(spec, locator)? {
+        return Ok(None);
+    }
     let marker = version_marker(locator);
     let (package, subpath) = match marker.and_then(|at| locator[at..].find('/').map(|rel| at + rel)) {
         Some(slash) => (&locator[..slash], &locator[slash + 1..]),
@@ -143,7 +161,7 @@ fn read_package_url<'a>(spec: &Spec, locator: &'a str) -> Result<Option<PackageU
     Ok(Some(PackageUrl { r#type: r#type.to_ascii_lowercase(), namespace, name, version, qualifiers, subpath }))
 }
 
-/// Step 9: the operations `packageUrl.types` lists for one piece of one type, in list order.
+/// Step 10: the operations `packageUrl.types` lists for one piece of one type, in list order.
 fn apply_operations(spec: &Spec, r#type: &str, piece: &str, value: &mut String) -> Result<(), RefIdError> {
     let Some(listed) = spec.value(&["packageUrl", "types", r#type, piece]).and_then(Value::as_array) else { return Ok(()) };
     for declared in listed {
@@ -152,7 +170,7 @@ fn apply_operations(spec: &Spec, r#type: &str, piece: &str, value: &mut String) 
     Ok(())
 }
 
-/// Step 10.
+/// Step 11.
 fn write_package_url(spec: &Spec, scheme: &str, purl: &PackageUrl) -> String {
     let literal: HashSet<char> = spec.string(&["packageUrl", "literal"]).chars().collect();
     let mut out = format!("{scheme}{FIELD}{}/", purl.r#type);
