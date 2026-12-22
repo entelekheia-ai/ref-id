@@ -10,6 +10,7 @@
 // comments for the full rationale; this restates none of the spec's own tables.
 
 use crate::encoding::{encode, table_for};
+use crate::name::version_marker;
 use crate::parse::parse;
 use crate::serialise::serialise;
 use crate::spec::{load_spec, Spec};
@@ -85,27 +86,14 @@ fn split(spec: &Spec, r#type: &str, locator: &str) -> Split {
     if !version_tail(spec, r#type) {
         return Split { stem: locator.to_string(), version: None };
     }
-    let chars: Vec<(usize, char)> = locator.char_indices().collect();
-    for i in 1..chars.len() {
-        let (byte_idx, c) = chars[i];
-        if c != '@' || chars[i - 1].1 == '/' {
-            continue;
-        }
-        return match locator[byte_idx..].find('/') {
-            None => Split {
-                stem: locator[..byte_idx].to_string(),
-                version: Some(locator[byte_idx + 1..].to_string()),
-            },
-            Some(rel) => {
-                let slash = byte_idx + rel;
-                Split {
-                    stem: format!("{}{}", &locator[..byte_idx], &locator[slash..]),
-                    version: Some(locator[byte_idx + 1..slash].to_string()),
-                }
-            }
-        };
+    let Some(marker) = version_marker(locator) else {
+        return Split { stem: locator.to_string(), version: None };
+    };
+    let end = locator[marker..].find('/').map_or(locator.len(), |offset| marker + offset);
+    Split {
+        stem: format!("{}{}", &locator[..marker], &locator[end..]),
+        version: Some(locator[marker + 1..end].to_string()),
     }
-    Split { stem: locator.to_string(), version: None }
 }
 
 /// Whether the general identifier's stem reaches the specific one's.

@@ -14,4 +14,3 @@ categories = ["parser-implementations", "data-structures"]
 regex = "1"
 serde_json = "1"
 sha2 = "0.10"
-packageurl = "0.7"

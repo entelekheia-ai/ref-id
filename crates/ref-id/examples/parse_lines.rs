@@ -116,11 +116,8 @@ fn run_describe() -> i32 {
 }
 
 fn main() {
-    // `--canonical` keeps the field the default protocol drops. The drop is deliberate: a locator's
-    // validity belongs to the format, and the four purl libraries disagree at the edge, so the shared
-    // protocol compares every field except that verdict. Canonicalisation is a different question —
-    // two systems that compare identifiers by canonical form must agree on it — so it is measurable
-    // here rather than silently excluded with the verdict.
+    // `--canonical` keeps the field the default protocol drops, so agreement on canonical spellings is
+    // measured by asking for it.
     let args: Vec<String> = std::env::args().collect();
     let exit_code = if args.iter().any(|a| a == "--pairs") {
         run_pairs()
