@@ -404,6 +404,14 @@ disjoint files, and Tracks 1–5 merge together. Track 6 depends on 2–5; Track
   closure proves the modules of that day and guards nothing afterwards.
   Date / Author: 2026-12-22 / ruling of the coordinating session, reversible by Danilo Borges (maintainer)
 
+- Decision: `describe()` returns null when `name()` would refuse one of the pieces, in both blocks. Each
+  implementation asks its own `name()`, so the patterns are not read a second time, and the differential holds the
+  round trip for every result over a corpus built from `name()`'s inputs.
+  Rationale: `ref:pkg:npm/x@1?a=b` came back with version `1?a=b`, which `name()` refuses. `specVersion` stays 1.7.0,
+  which had not been published. What `parse()` accepts is unchanged; Plan-010 decides that.
+  Date / Author: 2026-12-22 / Danilo Borges (maintainer), as answer 12 of Plan-010; carried out here by ruling of the
+  coordinating session
+
 ## Outcomes & Retrospective
 
 Shipped in [entelekheia-ai/ref-id#63](https://github.com/entelekheia-ai/ref-id/pull/63), merged as `e142b63`.

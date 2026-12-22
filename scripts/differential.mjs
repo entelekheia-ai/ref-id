@@ -321,7 +321,7 @@ console.log(`differential: ${pairs.length} pairs × ${pairPorts.length} implemen
 // The naming pass (Plan-009, Track 6).
 //
 // name() and describe() are compared the same way: every port, the same lines, every field against row 0.
-// describe() reads the identifier corpus above. name() reads facts, which no vector group spells out in
+// describe() reads the identifier corpus above and one built from name()'s. name() reads facts, which no vector group spells out in
 // bulk, so they are generated: every name vector's input, then a deterministic sample of combinations of
 // valid and hostile values for each field — a fixed seed, so a disagreement reproduces run after run.
 //
@@ -416,14 +416,31 @@ const OUTSIDE = [
 const THREW = JSON.stringify({ threw: "not a NameInput" })
 
 const namingInputs = namingCorpus()
+
+// describe() reads more than the vectors' identifiers. For each generated NameInput, the pieces of the block it
+// chooses are joined raw, whether or not name() accepts them: a refused piece, such as a version holding a `?`, is
+// exactly what describe() must not hand back.
+const joined = namingInputs.flatMap((line) => {
+  const { package: pkg, folder, subpath, use } = JSON.parse(line)
+  const tail = subpath === undefined ? "" : `/${subpath}`
+  if (use.type === "package" && pkg) return [`ref:pkg:${pkg.ecosystem}/${pkg.name}${pkg.version === undefined ? "" : `@${pkg.version}`}${tail}`]
+  if (use.type === "folder" && folder) return [`ref:folder:${folder.name}${tail}${folder.origin === undefined ? "" : `;origin=${folder.origin}`}`]
+  return []
+})
+// Refused by name() too, and kept out of the vectors because the Package URL validators spell or judge them differently.
+const refusedPieces = ["npm/x?a=b@c", "npm/x@1@2", "npm/x@1@", "npm/x@1&2", "npm/a//b", "npm/@s@1", "npm/x@1.0.0/docs/../guide.md"]
+const describeInputs = [...new Set([...inputs, ...refusedPieces.map((l) => `ref:pkg:${l}`), ...joined.map((id) => id.replace(/\n/g, "\\n").replace(/\r/g, "\\r"))])]
+const describeParses = await Promise.all(
+  ports.map(([name, launcher, parseArgs]) => launch(launcher, `${name} (parse, describe corpus)`, parseArgs, describeInputs)),
+)
+// The purl-validity edge, read off the parse of the same line: one side reads a Package URL the other calls malformed.
 const knownInputs = new Set()
-if (reference !== null) {
-  for (const [index, [name]] of ports.entries()) {
-    if (index === 0 || parseRuns[index].error || parseRuns[index].rows.length !== inputs.length) continue
-    for (const [row, input] of inputs.entries()) {
-      const { differences, known: isKnown } = compare(name, reference[row], parseRuns[index].rows[row], input)
-      if (differences.length > 0 && isKnown) knownInputs.add(`${name}\u0000${input}`)
-    }
+const readsOneSide = (a, b) => [a?.status, b?.status].sort().join() === "malformed,ok"
+for (const [index, [name]] of ports.entries()) {
+  if (index === 0 || SHARES_THE_REFERENCE_VALIDATOR.has(name)) continue
+  for (const [row, input] of describeInputs.entries()) {
+    const [mine, theirs] = [describeParses[0].rows?.[row], describeParses[index].rows?.[row]]
+    if (mine?.type === "pkg" && theirs?.type === "pkg" && readsOneSide(mine, theirs)) knownInputs.add(`${name}\u0000${input}`)
   }
 }
 const withBrowser = (name, args) => (name === "typescript-browser" ? [...args, "--browser"] : args)
@@ -436,7 +453,7 @@ const rawLines = (launcher, label, args, lines, exitCodes) =>
 const namingRuns = await Promise.all(
   ports.map(([name, launcher]) =>
     Promise.all([
-      rawLines(launcher, `${name} (describe)`, withBrowser(name, ["--describe"]), inputs, [0]),
+      rawLines(launcher, `${name} (describe)`, withBrowser(name, ["--describe"]), describeInputs, [0]),
       rawLines(launcher, `${name} (name)`, withBrowser(name, ["--name"]), namingInputs, [0]),
       rawLines(launcher, `${name} (name, outside the schema)`, withBrowser(name, ["--name"]), OUTSIDE, [1]),
     ]),
@@ -452,7 +469,7 @@ const purlCandidate = (line, mine, theirs) =>
 let namingKnown = 0
 const namingReference = namingRuns[0]
 const passes = [
-  ["describe", inputs],
+  ["describe", describeInputs],
   ["name", namingInputs],
   ["name, outside the schema", OUTSIDE],
 ]
@@ -481,11 +498,12 @@ for (const [index, [name]] of ports.entries()) {
       if (index === 0) continue
       const mine = namingReference[pass].rows?.[row]
       if (mine === undefined || mine === theirs) continue
-      const exempt = !SHARES_THE_REFERENCE_VALIDATOR.has(name) && (
-        (label === "describe" && knownInputs.has(`${name}\u0000${line}`)) ||
-        (label === "name" && purlCandidate(line, mine, theirs))
-      )
-      if (exempt) {
+      // Its cause is already checked: the parse of this very line parts the same way.
+      if (label === "describe" && knownInputs.has(`${name}\u0000${line}`)) {
+        namingKnown += 1
+        continue
+      }
+      if (!SHARES_THE_REFERENCE_VALIDATOR.has(name) && label === "name" && purlCandidate(line, mine, theirs)) {
         // Held until its cause is checked: a candidate counts as a known edge only when the port that refused
         // reads the identifier the other side built as malformed. Without that, any refusal a port invents
         // for a package hides under this rule (a review planted one; 385 edges, every gate green).
@@ -526,6 +544,47 @@ for (const c of candidates) {
   namingFailures += 1
   console.error(`${c.name} (${c.label}): ${c.line}\n  reference ${c.mine}, ${c.name} ${c.theirs} — not a purl-validity edge: ${c.refuser} parses ${c.id} as ${verdicts.get(`${c.refuser}\u0000${c.id}`)}`)
 }
+// The round trip, held for each implementation against itself: name(), given the input a describe() result stands
+// for (`naming.describe.roundtrip`), composes the locator that was read and the origin it carried.
+let roundTrips = 0
+await Promise.all(
+  ports.map(async ([name, launcher], index) => {
+    const described = namingRuns[index][0].rows
+    const parsed = describeParses[index].rows
+    if (described?.length !== describeInputs.length || parsed?.length !== describeInputs.length) {
+      console.error(`${name} (round trip): no describe or parse rows to read — ${describeParses[index].error?.message ?? "see above"}`)
+      namingFailures += 1
+      return
+    }
+    const cases = described.flatMap((row, i) => {
+      const result = JSON.parse(row)
+      if (result === null) return []
+      const { type, subpath, ...block } = result
+      const facts = type === "package" ? { package: { ...block.package, published: true } } : block
+      const use = { type }
+      if (block.package?.version !== undefined) use.version = true
+      if (block.folder?.origin !== undefined) use.origin = true
+      if (subpath !== undefined) use.subpath = true
+      const expected = { type: parsed[i].type, locator: parsed[i].locator, origin: block.folder?.origin }
+      return [{ id: describeInputs[i], line: JSON.stringify({ ...facts, ...(subpath === undefined ? {} : { subpath }), use }), expected }]
+    })
+    const { rows, error } = await rawLines(launcher, `${name} (round trip)`, withBrowser(name, ["--name"]), cases.map((c) => c.line), [0])
+    if (error || cases.length === 0 || rows.length !== cases.length) {
+      console.error(`${name} (round trip): ${error?.message ?? `${rows.length} rows for ${cases.length} results`}`)
+      namingFailures += 1
+      return
+    }
+    let shown = 0
+    for (const [i, { id, expected }] of cases.entries()) {
+      const { parts } = JSON.parse(rows[i])
+      const got = parts && { type: parts.type, locator: parts.locator, origin: parts.qualifiers?.find(([key]) => key === "origin")?.[1] }
+      roundTrips += 1
+      if (JSON.stringify(got) === JSON.stringify(expected)) continue
+      namingFailures += 1
+      if (shown++ < 20) console.error(`${name} (round trip): ${id}\n  describe() read it, name() answers ${rows[i]}`)
+    }
+  }),
+)
 const namingSuffix = namingKnown > 0 ? `, ${namingKnown} known purl-validity edge${namingKnown === 1 ? "" : "s"}` : ""
-console.log(`differential: ${inputs.length} describe + ${namingInputs.length} name + ${OUTSIDE.length} outside-schema lines × ${ports.length} implementations, ${namingFailures} disagreement${namingFailures === 1 ? "" : "s"}${namingSuffix}`)
+console.log(`differential: ${describeInputs.length} describe (${roundTrips} round trips) + ${namingInputs.length} name + ${OUTSIDE.length} outside-schema lines × ${ports.length} implementations, ${namingFailures} disagreement${namingFailures === 1 ? "" : "s"}${namingSuffix}`)
 process.exit(failures === 0 && pairFailures === 0 && namingFailures === 0 ? 0 : 1)

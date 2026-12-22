@@ -147,8 +147,23 @@ export function name(input: NameInput): NameResult {
   return { parts, observations: naming.observations.map((o) => o.code).filter((code) => applies[code] === true) }
 }
 
-/** Reads the block an identifier was named through back from it, as verbatim substrings; `null` when it
- * was not named through one. */
+/** The input a `describe()` result stands for (`naming.describe.roundtrip`): each flag on exactly when its datum
+ * is present. */
+function standsFor(described: Description): NameInput {
+  const { type, package: pkg, folder, subpath } = described as { type: string; package?: Bag; folder?: Bag; subpath?: string }
+  const use: Bag = { type }
+  if (pkg?.version !== undefined) use.version = true
+  if (subpath !== undefined) use.subpath = true
+  if (folder?.origin !== undefined) use.origin = true
+  const input: Bag = { use }
+  if (pkg !== undefined) input.package = { ...pkg, published: true }
+  if (folder !== undefined) input.folder = folder
+  if (subpath !== undefined) input.subpath = subpath
+  return input as unknown as NameInput
+}
+
+/** Reads the block an identifier was named through back from it, as verbatim substrings; `null` when it was not
+ * named through one, or when `name()` would refuse the result, so whatever this returns, `name()` composes back. */
 export function describe(identifier: string): Description | null {
   const spec = loadSpec()
   const parsed = parse(identifier)
@@ -205,5 +220,5 @@ export function describe(identifier: string): Description | null {
   }
   ;(result as unknown as Bag)[blockKey] = piece
   if (subpath !== undefined) result.subpath = subpath
-  return result
+  return "refusal" in name(standsFor(result)) ? null : result
 }

@@ -545,8 +545,8 @@
   ],
   "observationOrder": "observations never block; every one that applies is returned, in the order of observations",
   "describe": {
-   "rule": "describe() returns null unless the identifier parses ok and its type is the type of a block. Otherwise it returns that block's name as type, and the block filled with verbatim substrings of the parsed locator. For a type whose dispatch declares versionTail, the locator splits at the first @ that is neither its first character nor preceded by /: before it, the ecosystem is the text up to the first / and the name is the rest, namespace included; after it, the version runs to the next /, and whatever follows that / is the subpath. With no such @, the ecosystem and the name are the whole locator split at its first /, with no version and no subpath. For a type without versionTail, the whole locator is the name and there is no subpath. The origin is the origin qualifier's value when the identifier carries one and the block lists an origin. A piece that would come out as an empty string makes the result null, because name() reads an empty string as absent and could not reproduce it. Every other part of the identifier is ignored.",
-   "roundtrip": "a describe vector whose result is not null also carries roundtrip: the parts name() returns for the input derived from the result — the result's block, published true for a package, its subpath, and use with type set to the result's type and each flag on exactly when its datum is present. The derivation is test code in each runner and never a public function."
+   "rule": "describe() returns null unless the identifier parses ok and its type is the type of a block. Otherwise it returns that block's name as type, and the block filled with verbatim substrings of the parsed locator. For a type whose dispatch declares versionTail, the locator splits at the first @ that is neither its first character nor preceded by /: before it, the ecosystem is the text up to the first / and the name is the rest, namespace included; after it, the version runs to the next /, and whatever follows that / is the subpath. With no such @, the ecosystem and the name are the whole locator split at its first /, with no version and no subpath. For a type without versionTail, the whole locator is the name and there is no subpath. The origin is the origin qualifier's value when the identifier carries one and the block lists an origin. A piece that would come out as an empty string makes the result null, because name() reads an empty string as absent and could not reproduce it. A result name() would refuse is null as well: when name(), given the input the result stands for (roundtrip), answers a refusal — a piece outside the pattern its block declares, such as a version holding ?, = or a second @ — describe() answers null, so whatever it returns, name() composes back. Every other part of the identifier is ignored.",
+   "roundtrip": "the input a result stands for is the result's block, published true for a package, its subpath, and use with type set to the result's type and each flag on exactly when its datum is present. A describe vector whose result is not null also carries roundtrip: the parts name() returns for that input, whose locator is the identifier's own. Each runner derives the input in its test code as well, and the derivation is never a public function."
   }
  },
  "openRPC": {
@@ -1024,7 +1024,7 @@
    },
    {
     "name": "describe",
-    "summary": "Read an identifier back into the facts name() takes; null for an identifier no block describes.",
+    "summary": "Read an identifier back into the facts name() takes; null for an identifier no block describes or whose pieces name() would refuse.",
     "params": [
      {
       "name": "identifier",
@@ -7319,6 +7319,69 @@
        "https://github.com/acme/acme-tools"
       ]
      ]
+    }
+   },
+   {
+    "name": "a version holding Package URL qualifiers is null",
+    "identifier": "ref:pkg:npm/x@1?a=b",
+    "expect": null
+   },
+   {
+    "name": "a name holding Package URL qualifiers is null",
+    "identifier": "ref:pkg:npm/x?a=b",
+    "expect": null
+   },
+   {
+    "name": "a version holding a raw = is null",
+    "identifier": "ref:pkg:npm/x@1=2",
+    "expect": null
+   },
+   {
+    "name": "a version holding qualifiers is null with a subpath after it",
+    "identifier": "ref:pkg:pypi/x@1?a=b/c",
+    "expect": null
+   },
+   {
+    "name": "an uppercase ecosystem is null",
+    "identifier": "ref:pkg:NPM/x@1.0.0",
+    "expect": null
+   },
+   {
+    "name": "a name holding a raw @ inside it is null",
+    "identifier": "ref:pkg:npm/a/@b/c@1.0.0",
+    "expect": null
+   },
+   {
+    "name": "an encoded character in a version is read verbatim",
+    "identifier": "ref:pkg:npm/x@1%3A2",
+    "expect": {
+     "type": "package",
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "version": "1%3A2"
+     }
+    },
+    "roundtrip": {
+     "type": "pkg",
+     "locator": "npm/x@1%3A2"
+    }
+   },
+   {
+    "name": "a separator inside a subpath stays in it",
+    "identifier": "ref:pkg:npm/x@1.0.0/docs/a@b=c.md",
+    "expect": {
+     "type": "package",
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "version": "1.0.0"
+     },
+     "subpath": "docs/a@b=c.md"
+    },
+    "roundtrip": {
+     "type": "pkg",
+     "locator": "npm/x@1.0.0/docs/a@b=c.md"
     }
    },
    {

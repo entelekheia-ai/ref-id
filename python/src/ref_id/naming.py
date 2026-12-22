@@ -158,8 +158,36 @@ def _split_version(locator: str) -> tuple[str, str, str | None] | None:
     return None
 
 
+def _stands_for(described: Description) -> NameInput:
+    """The input a `describe()` result stands for (`naming.describe.roundtrip`): each flag on exactly when its
+    datum is present."""
+    package, folder = described.package, described.folder
+    return NameInput(
+        use=NameUse(
+            type=described.type,
+            version=package is not None and package.version is not None,
+            subpath=described.subpath is not None,
+            origin=folder is not None and folder.origin is not None,
+        ),
+        package=None
+        if package is None
+        else PackageFacts(ecosystem=package.ecosystem, name=package.name, version=package.version, published=True),
+        folder=None if folder is None else FolderFacts(name=folder.name, origin=folder.origin),
+        subpath=described.subpath,
+    )
+
+
 def describe(identifier: str, /) -> Description | None:
-    """Reads the block an identifier was named through back from it, or `None`."""
+    """Reads the block an identifier was named through back from it, or `None` when it was not named through
+    one or `name()` would refuse the result: whatever this returns, `name()` composes back."""
+    described = _read_back(identifier)
+    if described is None or isinstance(name(_stands_for(described)), Refusal):
+        return None
+    return described
+
+
+def _read_back(identifier: str) -> Description | None:
+    """The pieces of the locator, split by `naming.describe.rule`, before `name()` is asked about them."""
     spec = load_spec()
     result = parse(identifier)
     if result.status != spec.status("ok"):

@@ -115,9 +115,32 @@ private func nonEmpty(_ bytes: ArraySlice<UInt8>) -> String? {
     bytes.isEmpty ? nil : String(decoding: bytes, as: UTF8.self)
 }
 
+/// The input a `describe()` result stands for (`naming.describe.roundtrip`): each flag on exactly when its
+/// datum is present.
+private func standsFor(_ described: Description) -> NameInput {
+    NameInput(
+        package: described.package.map { NamePackage(ecosystem: $0.ecosystem, name: $0.name, version: $0.version, published: true) },
+        folder: described.folder.map { NameFolder(name: $0.name, origin: $0.origin) },
+        subpath: described.subpath,
+        use: NameUse(
+            type: described.type,
+            version: described.package?.version != nil,
+            subpath: described.subpath != nil,
+            origin: described.folder?.origin != nil
+        )
+    )
+}
+
 /// Reads an identifier back into the block it was named through (`naming.describe.rule`): `nil` unless it
-/// parses ok and its type is the type of a block, or when a piece would be an empty string.
+/// parses ok and its type is the type of a block, when a piece would be an empty string, or when `name()`
+/// would refuse the result — so whatever this returns, `name()` composes back.
 public func describe(_ identifier: String) -> Description? {
+    guard let described = readBack(identifier), case .named = name(standsFor(described)) else { return nil }
+    return described
+}
+
+/// The pieces of the locator, before `name()` is asked about them.
+private func readBack(_ identifier: String) -> Description? {
     guard let spec = try? loadSpec() else { preconditionFailure("the embedded specification does not load") }
     guard let parsed = try? parse(identifier), let ok = try? spec.status("ok"), parsed.status == ok else { return nil }
     let blocks = spec.dictionary("naming", "blocks")
