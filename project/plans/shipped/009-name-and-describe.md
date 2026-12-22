@@ -398,6 +398,12 @@ disjoint files, and Tracks 1–5 merge together. Track 6 depends on 2–5; Track
   Rationale: the divergence predates this plan and is a rule about `parse()`, which this plan does not change.
   Date / Author: 2026-12-22 / Danilo Borges (maintainer)
 
+- Decision: The import-level check becomes a permanent commit gate, `.vibe-ops/gate-naming-pure`, with decoys in each
+  language run by `npm run test:gates`; and the `verify-hostile-input` run Track 6 owed is carried out on `e142b63`.
+  Rationale: both were part of the plan the maintainer approved, who asked for no loose ends. A run made once at
+  closure proves the modules of that day and guards nothing afterwards.
+  Date / Author: 2026-12-22 / ruling of the coordinating session, reversible by Danilo Borges (maintainer)
+
 ## Outcomes & Retrospective
 
 Shipped in [entelekheia-ai/ref-id#63](https://github.com/entelekheia-ai/ref-id/pull/63), merged as `e142b63`.
@@ -416,16 +422,19 @@ Goal by goal:
 - **A changeset ships the operations** — written and merged; the release itself had not been cut at closure.
 
 Success criteria: `vibe-ops check`, the four suites, the identify goldens and the differential (311
-identifiers, 96 721 pairs and 4 017 `name()` inputs, 0 disagreements) all passed. Two promises were not kept
-as written:
+identifiers, 96 721 pairs and 4 017 `name()` inputs, 0 disagreements) all passed. Two promises had been missed at
+the merge, surfaced at closure, and were kept after it, on 2026-12-22:
 
-- **The import-level check was never built.** The criterion asked for a check, with a decoy, that no IO enters
-  the modules holding both functions. No track owned it, so no track built it, and its absence surfaced only
-  at closure. It was run once then, outside the repository: the four modules were clean and a decoy import in
-  each was caught. Only the browser build has a standing gate, `scripts/check-browser-purity.mjs`.
-- **The `verify-hostile-input` skill was not run in Track 6.** Hostile input was covered another way: a seeded
-  corpus and 38 lines outside the schema in the differential, probes in the reviews, and timings on 200 KB
-  fields (at most 0.13 s).
+- **The import-level check.** The criterion asked for a check, with a decoy, that no IO enters the modules holding
+  both functions. No track owned it, so no track built it. It is now the `naming-pure` gate, run at every commit: the
+  four modules pass, and 22 decoys, at least five per language, each fail it.
+- **The `verify-hostile-input` run.** Track 6 had covered hostile input through the differential, the reviews and
+  timings, without the skill, whose scripts did not call either function. Run on `e142b63` with a new
+  `naming.mjs` probe and new cases in the crash batteries: no crash, hang, identity collision or disagreement over
+  20 000 hostile inputs, and linear time to 1 MB per field. Three notes, none blocking: TypeScript admits a lone
+  surrogate in a package name or version, and Swift and Python refuse a Package URL qualifier without `=`, both of
+  which are `parse()`'s and predate this plan; and TypeScript `name()` reads a field more than once, so an object
+  whose getter changes its answer can pass the check with one value and be composed with another.
 
 **Added mid-plan:** the Package URL rule applied to each package field, `ecosystem` included. The plan had
 left separators inside a value to the caller; the maintainer reversed that on 2026-12-22, because `build()`
@@ -438,7 +447,7 @@ for Package URL differences was wide enough to hide a planted fault until it had
 **Open, and who inherits it:**
 
 - Package URL agreement between the implementations — Plan-010.
-- A standing import check for the four modules — nobody yet; the maintainer decides whether it is worth a gate.
+- The TypeScript getter note above — reported to the coordinating session, no owner yet.
 - Minors, none blocking, detailed in dossier 001: the conformance runners skip `roundtrip` when a vector omits
   it; JSON decoders of the line protocols differ on duplicate keys, lone surrogates and, in Swift, a leading
   byte order mark; `pkg` admits NUL and U+202E in a subpath.
