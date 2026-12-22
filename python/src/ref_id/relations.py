@@ -26,6 +26,7 @@ from .types import (
     VerdictIdentity,
     VerdictResult,
 )
+from .validators import split_version
 
 __all__ = ["covers", "relate", "same_identifier", "same_package", "verdict"]
 
@@ -59,14 +60,11 @@ def _split(spec: Spec, type_: str, locator: str) -> tuple[str, str | None]:
     """
     if not _version_tail(spec, type_):
         return locator, None
-    for index in range(1, len(locator)):
-        if locator[index] != "@" or locator[index - 1] == "/":
-            continue
-        slash = locator.find("/", index)
-        if slash < 0:
-            return locator[:index], locator[index + 1 :]
-        return locator[:index] + locator[slash:], locator[index + 1 : slash]
-    return locator, None
+    split = split_version(locator)
+    if split is None:
+        return locator, None
+    stem, version, subpath = split
+    return stem if subpath is None else f"{stem}/{subpath}", version
 
 
 def _stem_reaches(general: str, specific: str) -> bool:

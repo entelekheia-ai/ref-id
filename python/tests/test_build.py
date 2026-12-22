@@ -20,9 +20,9 @@ def test_a_qualifier_value_that_must_be_nested_is_refused_as_a_plain_string() ->
     assert excinfo.value.part == "by"
 
 
-def test_a_locator_packageurl_python_refuses_is_refused_at_locator() -> None:
-    """`packageurl-python` refuses `npm/@@x@1` (an empty name after the namespace); `parse()` reports it
-    malformed at `locator`, and `build()`'s round-trip check names the same part."""
+def test_a_locator_the_package_url_rule_refuses_is_refused_at_locator() -> None:
+    """`npm/@@x@1` carries a second raw `@` in its version; `parse()` reports it malformed at `locator`,
+    and `build()`'s round-trip check names the same part."""
     with pytest.raises(ref_id.BuildError) as excinfo:
         ref_id.build(BuildParts("pkg", "npm/@@x@1"))
     assert excinfo.value.part == "locator"

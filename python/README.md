@@ -16,7 +16,7 @@ Swift, Python) that a differential test holds to the same answers on every input
 pip install ref-id
 ```
 
-Python 3.11 or later. The one dependency is `packageurl-python`, which validates Package URL locators.
+Python 3.11 or later, with no runtime dependency.
 
 ## Usage
 
@@ -49,8 +49,8 @@ Every function but `validate_envelope` takes its arguments by position only, as 
 them unlabelled. Results are frozen dataclasses; `to_json()` gives the specification's own field names.
 Errors are `RefIdError` and its five kinds.
 
-`packageurl-python` decides whether a Package URL locator is valid and how its `canonical` field is spelled,
-and the other implementations use other validators. Where they differ is measured in
+The specification decides whether a Package URL locator is valid and how its `canonical` field is spelled, so
+every implementation gives the same answer. What differs between languages and releases is in
 [Known differences between implementations](https://github.com/entelekheia-ai/ref-id/blob/main/docs/reference/implementation-differences.md).
 
 ## License

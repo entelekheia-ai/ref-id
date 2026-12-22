@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """The one registry that maps a NAME the specification uses to behaviour: the owning validators (by
 `dispatch.<type>.validator`), the ways a delegated string is formed (by `dispatch.<type>.delegate`), the
-refinement range constraints (by `refinements.<key>.range`) and the policies this package implements. A
+refinement range constraints (by `refinements.<key>.range`), the Package URL operations (by
+`packageUrl.types`) and the policies this package implements. A
 validator or delegate name the specification uses and this file does not know degrades to `uncovered`; a
-range or policy name it does not know is a version mismatch, refused loudly.
+range, operation or policy name it does not know is a version mismatch, refused loudly.
 
 Ported from `crates/ref-id/src/validators.rs`.
 """
@@ -11,13 +12,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from string import ascii_lowercase, ascii_uppercase, hexdigits
 from typing import Any
 from weakref import WeakSet
 
-from packageurl import PackageURL
-
 from .errors import SpecVersionError
-from .grammar import FIELD
+from .grammar import FIELD, PAIR
 from .spec import Spec
 
 __all__: list[str] = []
@@ -29,54 +29,156 @@ class Validation:
     canonical: str | None = None
 
 
-def _split_subpath(delegated: str) -> tuple[str, str | None]:
-    """Where a Package URL locator stops being the package and starts being a path inside it.
+def split_version(locator: str) -> tuple[str, str, str | None] | None:
+    """The one cut of a locator at its version: (stem, version, subpath), or `None` when it carries none.
+    `packageUrl.steps` opens on it, and comparison and `describe()` read a locator through it too.
 
-    An `@` that opens a segment — preceded by `/`, or first in the string — belongs to a namespace and
-    is part of the name. An `@` inside a segment closes the name: the version runs from it to the next
-    `/`, and whatever follows that `/` is the subpath. Without a version there is no marker at all, so
-    `npm/a/b/c` stays a namespaced package and carries no subpath.
-
-    Ported from `crates/ref-id/src/validators.rs:31` (`split_subpath`).
+    An `@` that opens a segment — preceded by `/`, or first in the string — belongs to a namespace. The
+    version runs from the first other `@` to the next `/`, and whatever follows that `/` is the subpath.
     """
-    for index in range(1, len(delegated)):
-        if delegated[index] != "@" or delegated[index - 1] == "/":
+    for index in range(1, len(locator)):
+        if locator[index] != "@" or locator[index - 1] == "/":
             continue
-        slash = delegated.find("/", index)
+        slash = locator.find("/", index)
         if slash < 0:
-            return delegated, None
-        return delegated[:slash], delegated[slash + 1 :]
-    return delegated, None
+            return locator[:index], locator[index + 1 :], None
+        return locator[:index], locator[index + 1 : slash], locator[slash + 1 :]
+    return None
 
 
-def _uppercase_percent_escapes(text: str) -> str:
-    """`packageurl-python`'s `to_string()` lowercases its percent-escapes (`%2b`); the other three
-    implementations agree on uppercase (`%2B`, per RFC 3986 §2.1 and what `packageurl-js` and the `purl`
-    crate both emit), so this port's canonical form is uppercased to match rather than left to the one
-    validator that happens to disagree. A left-to-right index scan, mirroring `decode`/`strictly_encoded`
-    above, so it stays linear rather than copying the tail at each `%`."""
+class _Malformed(Exception):
+    """A locator `packageUrl.steps` refuses. Never leaves this module."""
+
+
+_ASCII_LOWER = str.maketrans(ascii_uppercase, ascii_lowercase)
+
+_DOT_SEGMENTS = (".", "..")
+
+
+def _lowercase(value: str, _operation: dict[str, Any]) -> str:
+    return value.translate(_ASCII_LOWER)
+
+
+def _collapse(value: str, operation: dict[str, Any]) -> str:
+    characters = set(operation["characters"])
     out: list[str] = []
-    length = len(text)
-    index = 0
-    while index < length:
-        if text[index] == "%" and index + 2 < length:
-            out.append("%")
-            out.append(text[index + 1 : index + 3].upper())
-            index += 3
-        else:
-            out.append(text[index])
-            index += 1
+    in_run = False
+    for char in value:
+        if char not in characters:
+            out.append(char)
+            in_run = False
+        elif not in_run:
+            out.append(operation["to"])
+            in_run = True
     return "".join(out)
 
 
-def _package_url(_spec: Spec, _entry: dict[str, Any], delegated: str) -> Validation:
-    base, subpath = _split_subpath(delegated)
+# `packageUrl.operations`, by the name `packageUrl.types` uses.
+_OPERATIONS: dict[str, Callable[[str, dict[str, Any]], str]] = {"lowercase": _lowercase, "collapse": _collapse}
+
+
+def _decode(raw: str) -> str:
+    """One percent-decoding, strict: `%XX` is one octet, every other character its UTF-8 octets."""
+    first, *escaped = raw.split("%")
+    octets = bytearray(first.encode("utf-8"))
+    for piece in escaped:
+        if len(piece) < 2 or piece[0] not in hexdigits or piece[1] not in hexdigits:
+            raise _Malformed
+        octets.append(int(piece[:2], 16))
+        octets += piece[2:].encode("utf-8")
+    return octets.decode("utf-8")
+
+
+def _qualifiers(spec: Spec, text: str) -> dict[str, str]:
+    key_pattern = spec.get_str("packageUrl", "qualifierKey")
+    grammar = spec.grammar()
+    out: dict[str, str] = {}
+    for piece in text.split("&"):
+        if not piece:
+            continue
+        key, pair, value = piece.partition(PAIR)
+        if not pair or not grammar.matches(spec, key_pattern, key):
+            raise _Malformed
+        decoded = _decode(value)
+        if not decoded:
+            continue
+        key = key.translate(_ASCII_LOWER)
+        if key in out:
+            raise _Malformed
+        out[key] = decoded
+    return out
+
+
+def _canonical_package_url(spec: Spec, locator: str) -> str:
+    """`packageUrl.steps`, in order: the canonical spelling of a locator, or `_Malformed` / `UnicodeError`."""
+    locator.encode("utf-8")  # a lone surrogate has no encoding, wherever it sits
+    split = split_version(locator)
+    version: str | None = None
+    subpath: str | None = None
+    if split is None:
+        remainder, _, qualifier_text = locator.partition("?")
+    else:
+        remainder, tail, subpath = split
+        if "?" in remainder:
+            raise _Malformed
+        version, _, qualifier_text = tail.partition("?")
+        if not version or "@" in version:
+            raise _Malformed
+
+    type_, _, path = remainder.lstrip("/").partition("/")
+    if not spec.grammar().matches(spec, spec.get_str("packageUrl", "type"), type_):
+        raise _Malformed
+    *namespace, name = path.split("/")
+    if not name or name.startswith("@"):
+        raise _Malformed
+
+    namespace = [_decode(segment) for segment in namespace if segment]
+    name = _decode(name)
+    if version is not None:
+        version = _decode(version)
+    qualifiers = _qualifiers(spec, qualifier_text)
+    if any("/" in segment or segment in _DOT_SEGMENTS for segment in namespace) or name in _DOT_SEGMENTS:
+        raise _Malformed
+    segments = [segment for segment in (subpath or "").split("/") if segment]
+    if any(segment in _DOT_SEGMENTS for segment in segments):
+        raise _Malformed
+
+    type_ = type_.translate(_ASCII_LOWER)
+    rules = spec.get_object("packageUrl", "types", type_) or {}
+
+    def apply(component: str, value: str) -> str:
+        for operation in rules.get(component, []):
+            value = _OPERATIONS[operation["op"]](value, operation)
+        return value
+
+    namespace = [apply("namespace", segment) for segment in namespace]
+    name = apply("name", name)
+    if version is not None:
+        version = apply("version", version)
+
+    literal = frozenset(spec.get_str("packageUrl", "literal").encode("utf-8"))
+
+    def encode(value: str) -> str:
+        return "".join(chr(octet) if octet in literal else f"%{octet:02X}" for octet in value.encode("utf-8"))
+
+    out = ["pkg:", type_, "/"]
+    out.extend(f"{encode(segment)}/" for segment in namespace)
+    out.append(encode(name))
+    if version is not None:
+        out.append(f"@{encode(version)}")
+    if qualifiers:
+        out.append("?" + "&".join(f"{key}{PAIR}{encode(qualifiers[key])}" for key in sorted(qualifiers)))
+    if segments:
+        out.append("#" + "/".join(encode(segment) for segment in segments))
+    return "".join(out)
+
+
+def _package_url(spec: Spec, _entry: dict[str, Any], delegated: str) -> Validation:
+    # The delegated string is `pkg:<locator>`; the steps read the locator.
+    locator = delegated.partition(FIELD)[2]
     try:
-        purl = PackageURL.from_string(base)
-        if subpath is not None:
-            purl = PackageURL(purl.type, purl.namespace, purl.name, purl.version, purl.qualifiers, subpath)
-        return Validation(ok=True, canonical=_uppercase_percent_escapes(purl.to_string()))
-    except ValueError:
+        return Validation(ok=True, canonical=_canonical_package_url(spec, locator))
+    except (_Malformed, UnicodeError):
         return Validation(ok=False)
 
 
@@ -174,7 +276,7 @@ _IMPLEMENTED: WeakSet[Spec] = WeakSet()
 
 
 def assert_implemented(spec: Spec, /) -> None:
-    """Refuses a spec whose declared policies or range names are ones this package does not implement."""
+    """Refuses a spec whose declared policies, range names or operation names are ones this package does not implement."""
     if spec in _IMPLEMENTED:
         return
     declared = [
@@ -191,6 +293,14 @@ def assert_implemented(spec: Spec, /) -> None:
         name = refinement.get("range") if isinstance(refinement, dict) else None
         if name is not None and name not in _RANGES:
             raise SpecVersionError(f"spec.refinements.{key_name}.range declares {name!r}, which this package does not implement")
+    for type_, rules in (spec.get_object("packageUrl", "types") or {}).items():
+        for component, operations in rules.items():
+            for operation in operations:
+                if operation.get("op") not in _OPERATIONS:
+                    raise SpecVersionError(
+                        f"spec.packageUrl.types.{type_}.{component} declares the operation {operation.get('op')!r}, "
+                        "which this package does not implement"
+                    )
     _IMPLEMENTED.add(spec)
 
 
