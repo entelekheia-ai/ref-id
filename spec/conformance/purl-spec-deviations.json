@@ -1,0 +1,126 @@
+{
+ "no-subpath-without-a-version": {
+  "reason": "Without a version nothing separates the name from a path, so a Package URL with a subpath and no version has no spelling as a pkg locator.",
+  "cases": {
+   "golang-001": "no spelling",
+   "golang-002": "no spelling",
+   "golang-003": "no spelling",
+   "golang-004": "no spelling",
+   "golang-012": "no spelling",
+   "golang-013": "no spelling",
+   "golang-014": "no spelling",
+   "npm-014": "no spelling",
+   "npm-015": "no spelling",
+   "npm-016": "no spelling"
+  }
+ },
+ "raw-slash-in-a-qualifier": {
+  "reason": "After a version, the first raw / opens the subpath, so a / in a qualifier value has to be written %2F.",
+  "cases": {
+   "bazel-001": "pkg:bazel/rules_java@7.8.0?repository_url=https:#bcr.bazel.build",
+   "bazel-002": "pkg:bazel/rules_java@7.8.0?repository_url=https:#bcr.bazel.build",
+   "bazel-004": "pkg:bazel/rules_java@7.8.0?repository_url=https:#example.org/bazel-registry",
+   "bazel-005": "pkg:bazel/rules_java@7.8.0?repository_url=https:#example.org/bazel-registry",
+   "generic-004": "pkg:generic/openssl@1.1.10g?download_url=https:#openssl.org/source/openssl-1.1.0g.tar.gz%26checksum%3Dsha256:de4d501267da",
+   "generic-005": "pkg:generic/openssl@1.1.10g?download_url=https:#openssl.org/source/openssl-1.1.0g.tar.gz%26checksum%3Dsha256:de4d501267da",
+   "hex-010": "pkg:hex/bar@1.2.3?repository_url=https:#myrepo.example.com",
+   "hex-011": "pkg:hex/bar@1.2.3?repository_url=https:#myrepo.example.com",
+   "huggingface-005": "pkg:huggingface/microsoft/deberta-v3-base@559062ad13d311b87b2c455e67dcd5f1c8f65111?repository_url=https:#hub-ci.huggingface.co",
+   "huggingface-006": "pkg:huggingface/microsoft/deberta-v3-base@559062ad13d311b87b2c455e67dcd5f1c8f65111?repository_url=https:#hub-ci.huggingface.co",
+   "huggingface-007": "pkg:huggingface/microsoft/deberta-v3-base@559062ad13d311b87b2c455e67dcd5f1c8f65111?repository_url=https:#hub-ci.huggingface.co",
+   "huggingface-016": "pkg:huggingface/microsoft/deberta-v3-base@559062ad13d311b87b2c455e67dcd5f1c8f65111?repository_url=https:#hub-ci.huggingface.co",
+   "huggingface-017": "pkg:huggingface/microsoft/deberta-v3-base@559062ad13d311b87b2c455e67dcd5f1c8f65111?repository_url=https:#hub-ci.huggingface.co",
+   "julia-004": "pkg:julia/RegisterQD@0.3.1?repository_url=https:#github.com/HolyLab/HolyLabRegistry%26uuid%3Dac24ea0c-1830-11e9-18d4-81f172323054",
+   "julia-008": "pkg:julia/RegisterQD@0.3.1?repository_url=https:#github.com/HolyLab/HolyLabRegistry%26uuid%3Dac24ea0c-1830-11e9-18d4-81f172323054",
+   "luarocks-007": "pkg:luarocks/username/packagename@0.1.0-1?repository_url=https:#example.com/private_rocks_server",
+   "luarocks-008": "pkg:luarocks/username/packagename@0.1.0-1?repository_url=https:#example.com/private_rocks_server",
+   "maven-009": "pkg:maven/org.apache.xmlgraphics/batik-anim@1.9.1?classifier=sources&repository_url=https:#repo.spring.io/release",
+   "maven-010": "pkg:maven/org.apache.xmlgraphics/batik-anim@1.9.1?classifier=sources&repository_url=https:#repo.spring.io/release",
+   "maven-011": "pkg:maven/org.apache.xmlgraphics/batik-anim@1.9.1?classifier=sources&repository_url=repo.spring.io#release",
+   "maven-013": "pkg:maven/org.apache.xmlgraphics/batik-anim@1.9.1?repository_url=repo.spring.io&type=pom#release",
+   "maven-014": "pkg:maven/org.apache.xmlgraphics/batik-anim@1.9.1?repository_url=repo.spring.io&type=pom#release",
+   "maven-015": "pkg:maven/org.apache.xmlgraphics/batik-anim@1.9.1?repository_url=https:&type=war#repo.spring.io/release",
+   "maven-059": "pkg:maven/groovy/groovy@1.0?repository_url=https:#maven.google.com",
+   "maven-060": "pkg:maven/groovy/groovy@1.0?repository_url=https:#maven.google.com",
+   "mlflow-001": "pkg:mlflow/CreditFraud@3?repository_url=https:#adb-5245952564735461.0.azuredatabricks.net/api/2.0/mlflow",
+   "mlflow-002": "pkg:mlflow/CreditFraud@3?repository_url=https:#adb-5245952564735461.0.azuredatabricks.net/api/2.0/mlflow",
+   "mlflow-003": "pkg:mlflow/creditfraud@3?repository_url=https:#adb-5245952564735461.0.azuredatabricks.net/api/2.0/mlflow",
+   "mlflow-005": "pkg:mlflow/CreditFraud@3?repository_url=https:#westus2.api.azureml.ms/mlflow/v1.0/subscriptions/a50f2011-fab8-4164-af23-c62881ef8c95/resourceGroups/TestResourceGroup/providers/Microsoft.MachineLearningServices/workspaces/TestWorkspace",
+   "mlflow-006": "pkg:mlflow/CreditFraud@3?repository_url=https:#westus2.api.azureml.ms/mlflow/v1.0/subscriptions/a50f2011-fab8-4164-af23-c62881ef8c95/resourceGroups/TestResourceGroup/providers/Microsoft.MachineLearningServices/workspaces/TestWorkspace",
+   "mlflow-007": "pkg:mlflow/CreditFraud@3?repository_url=https:#westus2.api.azureml.ms/mlflow/v1.0/subscriptions/a50f2011-fab8-4164-af23-c62881ef8c95/resourceGroups/TestResourceGroup/providers/Microsoft.MachineLearningServices/workspaces/TestWorkspace",
+   "mlflow-009": "pkg:mlflow/trafficsigns@10?model_uuid=36233173b22f4c89b451f1228d700d49&repository_url=https:&run_id=410a3121-2709-4f88-98dd-dba0ef056b0a#adb-5245952564735461.0.azuredatabricks.net/api/2.0/mlflow",
+   "mlflow-010": "pkg:mlflow/trafficsigns@10?model_uuid=36233173b22f4c89b451f1228d700d49&repository_url=https:&run_id=410a3121-2709-4f88-98dd-dba0ef056b0a#adb-5245952564735461.0.azuredatabricks.net/api/2.0/mlflow",
+   "mlflow-011": "pkg:mlflow/trafficsigns@10?model_uuid=36233173b22f4c89b451f1228d700d49&repository_url=https:#adb-5245952564735461.0.azuredatabricks.net/api/2.0/mlflow%26run_id%3D410a3121-2709-4f88-98dd-dba0ef056b0a",
+   "mlflow-013": "pkg:mlflow/creditfraud@3?repository_url=https:#westus2.api.azureml.ms/mlflow/v1.0/subscriptions/a50f2011-fab8-4164-af23-c62881ef8c95/resourceGroups/TestResourceGroup/providers/Microsoft.MachineLearningServices/workspaces/TestWorkspace",
+   "mlflow-014": "pkg:mlflow/creditfraud@3?repository_url=https:#westus2.api.azureml.ms/mlflow/v1.0/subscriptions/a50f2011-fab8-4164-af23-c62881ef8c95/resourceGroups/TestResourceGroup/providers/Microsoft.MachineLearningServices/workspaces/TestWorkspace",
+   "mlflow-016": "pkg:mlflow/trafficsigns@10?model_uuid=36233173b22f4c89b451f1228d700d49&repository_url=https:&run_id=410a3121-2709-4f88-98dd-dba0ef056b0a#adb-5245952564735461.0.azuredatabricks.net/api/2.0/mlflow",
+   "mlflow-017": "pkg:mlflow/trafficsigns@10?model_uuid=36233173b22f4c89b451f1228d700d49&repository_url=https:&run_id=410a3121-2709-4f88-98dd-dba0ef056b0a#adb-5245952564735461.0.azuredatabricks.net/api/2.0/mlflow",
+   "npm-011": "pkg:npm/mypackage@12.4.5?vcs_url=git:#host.com/path/to/repo.git%25404345abcd34343",
+   "npm-012": "pkg:npm/mypackage@12.4.5?vcs_url=git:#host.com/path/to/repo.git%25404345abcd34343",
+   "oci-001": "pkg:oci/debian@sha256:244fd47e07d10?repository_url=docker.io#library/debian%26arch%3Damd64%26tag%3Dlatest",
+   "oci-002": "pkg:oci/debian@sha256:244fd47e07d10?repository_url=docker.io#library/debian%26arch%3Damd64%26tag%3Dlatest",
+   "oci-004": "pkg:oci/debian@sha256:244fd47e07d10?repository_url=ghcr.io#debian%26tag%3Dbullseye",
+   "oci-005": "pkg:oci/debian@sha256:244fd47e07d10?repository_url=ghcr.io#debian%26tag%3Dbullseye",
+   "oci-007": "pkg:oci/static@sha256:244fd47e07d10?repository_url=gcr.io#distroless/static%26tag%3Dlatest",
+   "oci-008": "pkg:oci/static@sha256:244fd47e07d10?repository_url=gcr.io#distroless/static%26tag%3Dlatest",
+   "otp-002": "pkg:otp/asn1@5.4.1?arch=amd64&platform=linux&repository_url=https:#github.com/erlang/otp%26vcs_url%3Dgit%252Bhttps:/github.com/erlang/otp.git/src/asn1ct.erl"
+  }
+ },
+ "registry-rule-not-checked": {
+  "reason": "The suite refuses it by a rule of one registry: a namespace, a version, a qualifier or an alphabet it requires or forbids. The specification claims no such rule.",
+  "cases": {
+   "chrome-extension-004": "pkg:chrome-extension/44444algnefjeiefhmpklpfiohadpglk",
+   "chrome-extension-005": "pkg:chrome-extension/dogs",
+   "chrome-extension-006": "pkg:chrome-extension/dlpngalgnefjeiefhmpklpfiohadpglk@1.2.3.4.5",
+   "chrome-extension-007": "pkg:chrome-extension/dlpngalgnefjeiefhmpklpfiohadpglk@1.2.3-beta",
+   "cpan-005": "pkg:cpan/LWP::UserAgent@6.7.6",
+   "cpan-006": "pkg:cpan/GDT/URI::PackageURL",
+   "cpan-007": "pkg:cpan/GDT/URI::PackageURL",
+   "cpan-023": "pkg:cpan/URI::PackageURL",
+   "cpan-024": "pkg:cpan/URI::PackageURL",
+   "julia-013": "pkg:julia/Dates",
+   "otp-007": "pkg:otp/namespace/hex@2.1.1",
+   "otp-008": "pkg:otp/namespace/hex@2.1.1",
+   "spack-004": "pkg:spack/zlib@1.3.2",
+   "swift-005": "pkg:swift/Alamofire@5.4.3",
+   "swift-006": "pkg:swift/Alamofire@5.4.3",
+   "swift-007": "pkg:swift/Alamofire@5.4.3",
+   "vcpkg-010": "pkg:vcpkg/boost/asio@1.84.0",
+   "vcpkg-013": "pkg:vcpkg/boost/asio@1.84.0",
+   "vscode-extension-012": "pkg:vscode-extension/java@1.46.2025091308",
+   "vscode-extension-013": "pkg:vscode-extension/java@1.46.2025091308"
+  }
+ },
+ "uppercase-qualifier-key": {
+  "reason": "The suite refuses an uppercase qualifier key here. The rule lowercases it.",
+  "cases": {
+   "gem-002": "pkg:gem/jruby-launcher@1.1.2?platform=java",
+   "rpm-002": "pkg:rpm/fedora/curl@7.50.3-1.fc25?arch=i386&distro=fedora-25"
+  }
+ },
+ "case-kept": {
+  "reason": "packageUrl.types has no row for the type, so its case is kept.",
+  "cases": {
+   "brew-004": "pkg:brew/SQLite@3.43.2",
+   "brew-005": "pkg:brew/SQLite@3.43.2",
+   "brew-015": "pkg:brew/Homebrew/Core/sqlite@3.43.2",
+   "brew-016": "pkg:brew/Homebrew/Core/sqlite@3.43.2",
+   "git-001": "pkg:git/github/Package-url/purl-Spec@244fd47e07d1004f0aed9c"
+  }
+ },
+ "second-raw-at": {
+  "reason": "The version holds two raw @, which two readers cut in two places.",
+  "cases": {
+   "brew-020": "malformed"
+  }
+ },
+ "decoded-slash-in-the-name": {
+  "reason": "The suite reads the last two segments as one name, or writes a / inside a name raw. The rule cuts at every / and writes an encoded one back encoded.",
+  "cases": {
+   "git-002": "pkg:git/codeberg.org/forgejo/forgejo@a72d2c07cfca03b55371089de6aa230d8c951fa0",
+   "git-004": "pkg:git/codeberg.org/forgejo%2Fforgejo@a72d2c07cfca03b55371089de6aa230d8c951fa0",
+   "git-005": "pkg:git/codeberg.org/forgejo/forgejo@a72d2c07cfca03b55371089de6aa230d8c951fa0#options/locale_readme.md",
+   "git-007": "pkg:git/codeberg.org/forgejo%2Fforgejo@a72d2c07cfca03b55371089de6aa230d8c951fa0#options/locale_readme.md"
+  }
+ }
+}

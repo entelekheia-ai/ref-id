@@ -12,10 +12,11 @@
 // instead of with this file.
 
 import { spawn } from "node:child_process"
-import { readFileSync, writeFileSync } from "node:fs"
+import { readFileSync } from "node:fs"
 import { availableParallelism } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { purlSpecInputs } from "./purl-spec-suite.mjs"
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const spec = JSON.parse(readFileSync(join(ROOT, "spec/ref-id.json"), "utf8"))
@@ -108,22 +109,11 @@ function limiter(slots) {
 }
 
 /**
- * Which fields are compared, and the one that is deliberately not.
- *
- * `delegated` and `nested` are shapes each implementation forms for itself. The **validity verdict of a
- * Package URL** is excluded by policy, not by convenience: a locator's validity belongs to the format,
- * and the four purl validators differ at the edge, as `docs/reference/implementation-differences.md`
- * measures. So a row where the ports disagree only on `status` between `ok` and `malformed`, for a `pkg`
- * locator, is reported as a known edge rather than as a failure. Every other field must match.
- *
- * THE EXEMPTION IS PER IMPLEMENTATION, NOT BLANKET. It is bought by the four validators being four
- * different pieces of software; the browser build resolves the same `packageurl-js` the Node build
- * does, so there is no edge for it to land on, and a disagreement between those two on a purl verdict
- * would be a defect in the browser build wearing the exemption as a disguise.
+ * Every field of a parse answer is compared, a Package URL's validity and canonical spelling included: the
+ * specification decides both (`packageUrl`), so no implementation has an opinion of its own to be excused.
+ * `delegated` and `nested` are left out, because they are shapes each implementation forms for itself.
  */
-const SHARES_THE_REFERENCE_VALIDATOR = new Set(["typescript-browser"])
-
-function compare(name, mine, theirs, input) {
+function compare(name, mine, theirs) {
   const differences = []
   const keys = new Set([...Object.keys(mine), ...Object.keys(theirs)])
   keys.delete("delegated")
@@ -132,9 +122,7 @@ function compare(name, mine, theirs, input) {
     const [a, b] = [JSON.stringify(mine[key]), JSON.stringify(theirs[key])]
     if (a !== b) differences.push({ key, reference: a, [name]: b })
   }
-  const onlyVerdict = differences.length > 0 && differences.every((d) => d.key === "status" || d.key === "part")
-  const isPkg = input.startsWith("ref:pkg:") || /^ref:[0-9]+:pkg:/.test(input)
-  return { differences, known: onlyVerdict && isPkg && !SHARES_THE_REFERENCE_VALIDATOR.has(name) }
+  return differences
 }
 
 const inputs = corpus()
@@ -213,7 +201,6 @@ const parseRunsStarted = ports.map(([name, launcher, parseArgs]) => launch(launc
 const [pairRuns, parseRuns] = await Promise.all([Promise.all(pairRunsStarted), Promise.all(parseRunsStarted)])
 
 let failures = 0
-let known = 0
 let reference = null
 
 for (const [index, [name]] of ports.entries()) {
@@ -242,12 +229,8 @@ for (const [index, [name]] of ports.entries()) {
     continue
   }
   for (const [index, input] of inputs.entries()) {
-    const { differences, known: isKnown } = compare(name, reference[index], rows[index], input)
+    const differences = compare(name, reference[index], rows[index])
     if (differences.length === 0) continue
-    if (isKnown) {
-      known += 1
-      continue
-    }
     failures += 1
     console.error(`${name}: ${input}`)
     for (const difference of differences) {
@@ -262,8 +245,7 @@ if (reference === null) {
   process.exit(1)
 }
 
-const suffix = known > 0 ? `, ${known} known purl-validity edge${known === 1 ? "" : "s"}` : ""
-console.log(`differential: ${inputs.length} inputs × ${ports.length} implementations, ${failures} disagreement${failures === 1 ? "" : "s"}${suffix}`)
+console.log(`differential: ${inputs.length} inputs × ${ports.length} implementations, ${failures} disagreement${failures === 1 ? "" : "s"}`)
 
 // ---------------------------------------------------------------------------------------------------
 // The pair pass (Plan-005, Track 5).
@@ -329,9 +311,9 @@ console.log(`differential: ${pairs.length} pairs × ${pairPorts.length} implemen
 // come back `{"threw":"not a NameInput"}` from every port, and the port exits 1, which is why that run
 // accepts exit 1 and nothing else.
 //
-// A known purl-validity edge carries over: describe() differing on an input whose parse verdict was a
-// known edge, and name() answering out-of-format in one port and parts in another for a package, are the
-// validator difference docs/reference/implementation-differences.md records — never for the browser build.
+// The identifiers describe() reads are parsed as well, and every field of that parse is compared. They are the
+// vectors, the Package URLs measured before the specification decided them (spec/conformance/package-url-inputs.json),
+// the inputs of the purl-spec suite, locators generated from hostile pieces, and the pieces of name()'s facts.
 
 const ORIGIN = "https://github.com/acme/acme-tools"
 function namingCorpus() {
@@ -427,43 +409,74 @@ const joined = namingInputs.flatMap((line) => {
   if (use.type === "folder" && folder) return [`ref:folder:${folder.name}${tail}${folder.origin === undefined ? "" : `;origin=${folder.origin}`}`]
   return []
 })
-// Refused by name() too, and kept out of the vectors because the Package URL validators spell or judge them differently.
-const refusedPieces = ["npm/x?a=b@c", "npm/x@1@2", "npm/x@1@", "npm/x@1&2", "npm/a//b", "npm/@s@1", "npm/x@1.0.0/docs/../guide.md"]
-const describeInputs = [...new Set([...inputs, ...refusedPieces.map((l) => `ref:pkg:${l}`), ...joined.map((id) => id.replace(/\n/g, "\\n").replace(/\r/g, "\\r"))])]
+const escaped = (id) => id.replace(/\n/g, "\\n").replace(/\r/g, "\\r")
+
+// Locators assembled from pieces that open, close or confuse a cut, with a fixed seed.
+function generatedLocators() {
+  let state = 0x51f15eed
+  const random = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) | 0
+    return (state >>> 8) / 16777216
+  }
+  const pick = (values) => values[Math.floor(random() * values.length)]
+  const registered = Object.keys(spec.packageUrl.types)
+  const types = [...registered, ...registered.map((type) => type.toUpperCase()), "npm", "cargo", "n", "/npm", "1npm", "n_m", "n.m-1", ""]
+  const pieces = ["a", "B", "é", "É", "İ", "ß", "@", "@s", "a@", "%40", "%2F", "%2f", "%2E%2E", "..", ".", "...", "%", "%z", "%4", "%25", "%2541", "%C3", "%C3%A9",
+    "%C0%AF", "%ED%A0%80", "%00", "\0", "\t", "\u202e", "\u0301", "\u{1f600}", "-", "_", "-_.", "__a", "+", " ", ":", "=", "&", "?", "~", "", "x", "X.y", "1.0"]
+  const separators = ["/", "/", "/", "@", "@", "?", "&", "=", "//", ""]
+  const out = []
+  for (let i = 0; i < 6000; i += 1) {
+    let locator = `${pick(types)}/`
+    for (let n = 1 + Math.floor(random() * 6); n > 0; n -= 1) locator += pick(pieces) + (n > 1 ? pick(separators) : "")
+    out.push(`ref:pkg:${locator}`)
+  }
+  return out
+}
+const measured = JSON.parse(readFileSync(join(ROOT, "spec/conformance/package-url-inputs.json"), "utf8"))
+const describeInputs = [...new Set([...inputs, ...measured.map(escaped), ...purlSpecInputs().map(escaped), ...generatedLocators(), ...joined.map(escaped)])]
 const describeParses = await Promise.all(
   ports.map(([name, launcher, parseArgs]) => launch(launcher, `${name} (parse, describe corpus)`, parseArgs, describeInputs)),
 )
-// The purl-validity edges: a Package URL one side reads `ok` and the other calls malformed at its locator.
-//
-// EVERY ONE IS PINNED, by implementation, by which side refuses and by identifier, in differential-edges.json. Excusing
-// the kind of difference hid real faults: a review made one port refuse every scoped name with a subpath, and the run
-// still reported 0 disagreements with the count of edges a little higher. The corpus is seeded, so the list is the same
-// on every run. An edge outside the list fails, and so does a listed one that no longer happens.
-//
-//   node --experimental-strip-types scripts/differential.mjs --write-edges     rewrites the list: read its diff
-const EDGES = join(ROOT, "scripts/differential-edges.json")
-const writeEdges = process.argv.includes("--write-edges")
-const pinned = new Set(
-  writeEdges ? [] : Object.entries(JSON.parse(readFileSync(EDGES, "utf8"))).flatMap(([key, ids]) => ids.map((id) => `${key}\u0000${id}`)),
-)
-const met = new Set()
-const knownInputs = new Set()
-let canonicalOnly = 0
+let describeParseFailures = 0
 for (const [index, [name]] of ports.entries()) {
-  if (index === 0 || SHARES_THE_REFERENCE_VALIDATOR.has(name)) continue
+  const { rows, error } = describeParses[index]
+  if (error || rows.length !== describeInputs.length) {
+    console.error(`${name} (parse, describe corpus): ${error?.message ?? `${rows.length} rows for ${describeInputs.length} inputs`}`)
+    describeParseFailures += 1
+    continue
+  }
+  if (index === 0) continue
+  let shown = 0
   for (const [row, input] of describeInputs.entries()) {
-    const [mine, theirs] = [describeParses[0].rows?.[row], describeParses[index].rows?.[row]]
-    if (mine?.type !== "pkg" || theirs?.type !== "pkg") continue
-    if (mine.status === theirs.status) {
-      if (mine.canonical !== theirs.canonical) canonicalOnly += 1
-      continue
-    }
-    const refuser = [mine, theirs].find((side) => side.status === "malformed")
-    if (refuser?.part !== "locator" || ![mine, theirs].some((side) => side.status === "ok")) continue
-    knownInputs.add(`${name}\u0000${input}`)
-    met.add(`${name} ${refuser === theirs ? "refuses" : "accepts"}\u0000${input}`)
+    const mine = describeParses[0].rows?.[row]
+    if (mine === undefined) break
+    const differences = compare(name, mine, rows[row])
+    if (differences.length === 0) continue
+    describeParseFailures += 1
+    if (shown++ >= 20) continue
+    console.error(`${name} (parse, describe corpus): ${JSON.stringify(input)}`)
+    for (const difference of differences) console.error(`  ${difference.key}: reference ${difference.reference}, ${name} ${difference[name]}`)
   }
 }
+
+// The canonical form is stable (`packageUrl.readBack`): written back as a locator, it has the same canonical form.
+// The subpath is decoded on the way, because a locator holds it raw; one that then holds a character the ref:
+// grammar reserves has no spelling as a locator and is skipped.
+const readBack = (describeParses[0].rows ?? []).flatMap(({ canonical }) => {
+  if (canonical === undefined) return []
+  const [head, subpath] = canonical.slice("pkg:".length).split("#")
+  const locator = subpath === undefined ? head : `${head}/${decodeURIComponent(subpath)}`
+  return /[;#\r\n]/.test(locator) ? [] : [{ id: `ref:pkg:${locator}`, canonical }]
+})
+const reread = await launch(ports[0][1], "typescript (canonical read back)", ports[0][2], readBack.map(({ id }) => id))
+if (reread.error || readBack.length === 0) throw reread.error ?? new Error("no canonical form to read back")
+for (const [i, { id, canonical }] of readBack.entries()) {
+  if (reread.rows[i].canonical === canonical) continue
+  describeParseFailures += 1
+  console.error(`canonical read back: ${JSON.stringify(id)}\n  expected ${canonical}, got ${reread.rows[i].canonical ?? reread.rows[i].status}`)
+}
+console.log(`differential: ${describeInputs.length} further inputs × ${ports.length} implementations, ${readBack.length} canonical forms read back, ${describeParseFailures} disagreement${describeParseFailures === 1 ? "" : "s"}`)
+
 const withBrowser = (name, args) => (name === "typescript-browser" ? [...args, "--browser"] : args)
 const rawLines = (launcher, label, args, lines, exitCodes) =>
   launcher.then(
@@ -482,12 +495,6 @@ const namingRuns = await Promise.all(
 )
 
 let namingFailures = 0
-const candidates = []
-const purlCandidate = (line, mine, theirs) =>
-  JSON.parse(line).use?.type === "package" &&
-  [mine, theirs].includes(JSON.stringify({ refusal: "out-of-format" })) &&
-  [mine, theirs].some((row) => row.startsWith(`{"observations"`))
-let namingKnown = 0
 const namingReference = namingRuns[0]
 const passes = [
   ["describe", describeInputs],
@@ -519,68 +526,11 @@ for (const [index, [name]] of ports.entries()) {
       if (index === 0) continue
       const mine = namingReference[pass].rows?.[row]
       if (mine === undefined || mine === theirs) continue
-      // Its cause is already checked: the parse of this very line parts the same way.
-      if (label === "describe" && knownInputs.has(`${name}\u0000${line}`)) {
-        namingKnown += 1
-        continue
-      }
-      if (!SHARES_THE_REFERENCE_VALIDATOR.has(name) && label === "name" && purlCandidate(line, mine, theirs)) {
-        // Held until its cause is checked: a candidate counts as a known edge only when the port that refused
-        // reads the identifier the other side built as malformed. Without that, any refusal a port invents
-        // for a package hides under this rule (a review planted one; 385 edges, every gate green).
-        candidates.push({ name, label, line, mine, theirs })
-        continue
-      }
       namingFailures += 1
       if (shown++ < 20) console.error(`${name} (${label}): ${line}\n  reference ${mine}, ${name} ${theirs}`)
     }
   }
 }
-// The cause check. For each candidate, the refusing side parses `ref:pkg:<locator>` the accepting side built;
-// `name()` puts no qualifier on a package, so that string is the whole identifier.
-const REFUSED = JSON.stringify({ refusal: "out-of-format" })
-const byRefuser = new Map()
-for (const c of candidates) {
-  const [refuser, accepted] = c.theirs === REFUSED ? [c.name, c.mine] : [ports[0][0], c.theirs]
-  c.refuser = refuser
-  c.id = `ref:pkg:${JSON.parse(accepted).parts.locator}`
-  if (!byRefuser.has(refuser)) byRefuser.set(refuser, new Set())
-  byRefuser.get(refuser).add(c.id)
-}
-const verdicts = new Map()
-await Promise.all(
-  [...byRefuser].map(async ([refuser, ids]) => {
-    const [, launcher, parseArgs] = ports.find(([portName]) => portName === refuser)
-    const list = [...ids]
-    const { rows, error } = await launch(launcher, `${refuser} (cause check)`, parseArgs, list)
-    if (error) throw error
-    list.forEach((id, i) => verdicts.set(`${refuser}\u0000${id}`, rows[i].status))
-  }),
-)
-for (const c of candidates) {
-  if (verdicts.get(`${c.refuser}\u0000${c.id}`) === "malformed") {
-    namingKnown += 1
-    met.add(`${c.name} ${c.refuser === c.name ? "refuses" : "accepts"}\u0000${c.id}`)
-    continue
-  }
-  namingFailures += 1
-  console.error(`${c.name} (${c.label}): ${c.line}\n  reference ${c.mine}, ${c.name} ${c.theirs} — not a purl-validity edge: ${c.refuser} parses ${c.id} as ${verdicts.get(`${c.refuser}\u0000${c.id}`)}`)
-}
-if (writeEdges) {
-  const list = {}
-  for (const edge of [...met].sort()) {
-    const [key, id] = edge.split("\u0000")
-    ;(list[key] ??= []).push(id)
-  }
-  writeFileSync(EDGES, `${JSON.stringify(list, null, 1)}\n`)
-  console.error(`wrote ${met.size} edges to scripts/differential-edges.json`)
-} else {
-  const moved = [...[...met].filter((edge) => !pinned.has(edge)).map((edge) => [edge, "is a new purl-validity edge"]),
-    ...[...pinned].filter((edge) => !met.has(edge)).map((edge) => [edge, "is listed in differential-edges.json and no longer happens"])]
-  namingFailures += moved.length
-  for (const [edge, what] of moved.slice(0, 20)) console.error(`${edge.replace("\u0000", " ")}: ${what}`)
-}
-
 // The round trip, held for each implementation against itself: name(), given the input a describe() result stands
 // for (`naming.describe.roundtrip`), composes the locator that was read and the origin it carried.
 let roundTrips = 0
@@ -622,6 +572,5 @@ await Promise.all(
     }
   }),
 )
-const namingSuffix = `, ${namingKnown} rows on ${met.size} pinned purl-validity edges, ${canonicalOnly} spelled differently in canonical form alone (not judged here)`
-console.log(`differential: ${describeInputs.length} describe (${roundTrips} round trips) + ${namingInputs.length} name + ${OUTSIDE.length} outside-schema lines × ${ports.length} implementations, ${namingFailures} disagreement${namingFailures === 1 ? "" : "s"}${namingSuffix}`)
-process.exit(failures === 0 && pairFailures === 0 && namingFailures === 0 ? 0 : 1)
+console.log(`differential: ${describeInputs.length} describe (${roundTrips} round trips) + ${namingInputs.length} name + ${OUTSIDE.length} outside-schema lines × ${ports.length} implementations, ${namingFailures} disagreement${namingFailures === 1 ? "" : "s"}`)
+process.exit(failures === 0 && pairFailures === 0 && describeParseFailures === 0 && namingFailures === 0 ? 0 : 1)

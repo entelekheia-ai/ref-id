@@ -59,34 +59,26 @@ the seeds on a later run: the same seed reads the same corpus.
 
 `naming.mjs corpus` is the one that calls `name()` and `describe()`: it draws every field of a `NameInput` from
 hostile atoms and prints four verdicts of its own — agreement, collision, read-back, crash — each `none` or a
-count, and any count is a candidate. Its last argument is the seed. Read its `edge` lines too: each counts the
-Package URLs one implementation accepts or refuses alone, by ecosystem, and no verdict judges them.
+count, and any count is a candidate. Its last argument is the seed.
 
 Each `compare.mjs` run ends with a verdict line, and the verdict decides what happens next:
 
 | Verdict | Do |
 |---|---|
 | `agree` | nothing — record the corpus as checked clean |
-| `package-url-edge-only <n>` | triage every group by the rule below |
 | `disagree <n>` | every group is a candidate: reproduce it (Step 6) |
 
-The four Package URL validators are different software and part at the edge — `packageurl-js`,
-`packageurl-python`, the `packageurl` crate and the Swift port's in-house grammar. `compare.mjs` lists a
-difference as an edge when it sits on a `pkg` locator and only in `status`, `part`, `serialised` or
-`canonical`, and, in `--pairs`, when either member already parts that way on its own parse.
-
-**Triage every edge group; an edge is read, never skipped.** Put the group's input alone in a file and run
-`compare.mjs` on it, then file it as one of three:
+A Package URL is judged like every other identifier: `packageUrl` in the specification decides its validity
+and its canonical form, so a difference in either is a candidate. Grade it by what differs:
 
 | What differs | It is |
 |---|---|
-| `status` and `part` (and `serialised`, which follows) | a validity verdict — exempt when it matches a known edge below; otherwise a new edge to name to the maintainer, NOTE severity |
+| `status` or `part` | a validity verdict two implementations give differently — BLOCKER, because one of them reads as an identity what another refuses |
 | `canonical` only | a canonical-spelling disagreement — SHOULD. The Package URL `canonical` is informational: a `ref:` identifier's identity is its `canonical_identifier`, which never passes through it |
-| two *different* inputs reaching one `canonical_identifier` in one implementation | identity confusion, class 5 — BLOCKER, whether or not it sits on the edge |
+| two *different* inputs reaching one `canonical_identifier` in one implementation | identity confusion, class 5 — BLOCKER |
 
-A `--pairs` edge group is inherited from a member's own parse edge and needs no separate reproduction once
-that member's parse group is triaged. A pair that disagrees while both members agree on parse is filed
-under disagreements, never as an edge, and every such group is reproduced.
+A `--pairs` group whose member already disagrees on parse needs no separate reproduction once that parse
+group is triaged.
 
 ## Step 3 — No hostile value crashes a process or escapes as an undeclared error
 
@@ -158,7 +150,7 @@ meets:
 | Severity | When |
 |---|---|
 | BLOCKER | a crash, a hang, an undeclared error or an identity confusion reachable from an identifier string |
-| SHOULD | the same reachable only through `build`, an envelope, `canonicalise` or a specification file; a cost cliff; an implementation disagreeing with the reference outside the known edges |
+| SHOULD | the same reachable only through `build`, an envelope, `canonicalise` or a specification file; a cost cliff; an implementation disagreeing with the reference |
 | NOTE | reachable only from code that builds the value itself, or a difference with no consequence for a caller |
 
 For each finding, say whether the change under review introduced it or it predates it, and propose the
@@ -173,9 +165,6 @@ implementation follows it; a fix inside one implementation's code is that implem
 
 **Known edges — read, never re-reported as new:**
 
-- The Package URL validity verdict and canonical spelling differ per implementation, in the ways
-  `docs/reference/implementation-differences.md` measures; read its two tables before calling a `pkg`
-  difference new, and add a row there when one is.
 - `serialise` and `canonical_identifier` of a result malformed at an undeclared qualifier key raise
   `SpecVersionError` rather than `SerialiseError`, in every implementation alike.
 - A lone surrogate has no vector: a JSON string holding one stops the Rust crate from loading the
@@ -220,8 +209,8 @@ anyone implements it.
 ## Checklist
 
 - [ ] `build.sh` printed a line for each of the four implementations
-- [ ] The four corpora ran through `compare.mjs`, the seeds are in the report, and every group outside the
-      known edges was reproduced or dismissed with its reason
+- [ ] The four corpora ran through `compare.mjs`, the seeds are in the report, and every group
+      was reproduced or dismissed with its reason
 - [ ] All five crash batteries ran; every `ESCAPE`, abort or `SIGNAL` outside an `in-memory-…` case is a finding
 - [ ] `timing.mjs all`, `naming.mjs timing` and both backtracking searches ran, and their verdict lines are in the report
 - [ ] Every finding carries a pasteable reproduction, a severity, introduced-or-predates and a fix
@@ -230,10 +219,8 @@ anyone implements it.
 
 ## ⟳ After every use: review this skill
 
-**The step most likely to fail silently is Step 2's edge rule.** `compare.mjs` files a Package URL
-difference under the edge section, and a real identity confusion on a `pkg` locator lands there too;
-read the edge groups for two inputs reaching one `canonical`, and tighten the rule in `compare.mjs` if a
-run shows it hiding one.
+**The step most likely to fail silently is Step 2's corpus.** Agreement says nothing about an input no
+generator draws: when a finding arrives from outside a run, add its shape to `corpus.mjs` before fixing it.
 
 **Step 5 has no script.** Memory amplification is judged by reading lengths, and no run has yet produced a
 finding in that class to test the reading against. The first run that does should turn the reading into a

@@ -6,10 +6,6 @@
 //
 // `corpus` draws every field of a NameInput from hostile atoms and ends with one verdict line per question:
 //   agreement   an implementation answers `name()` or `describe()` differently from the TypeScript reference.
-//               A package refused by one side only is an edge when the refusing side also parses the
-//               identifier the other side built as `malformed`, and that identifier is not a plain one — the
-//               Package URL validators part there. Every edge is counted by implementation and ecosystem: read
-//               the `edge` lines, since a verdict cannot judge them
 //   collision   two inputs whose package facts differ give one identifier. A folder is left out: its whole
 //               locator is its name, so name `a` with subpath `b` and name `a/b` meet by declared rule
 //   read-back   `describe()` of the identifier `name()` built does not return the package facts it was given
@@ -93,42 +89,20 @@ if (mode === "corpus") {
   for (const [flag, list] of [["--describe", described], ["--parse", parsed]])
     for (const [n, r] of list) if (r.code !== 0 || r.rows.length !== built.length) crash.push(`${n} ${flag} exit ${r.code}, ${r.rows.length}/${built.length} rows ${r.err}`)
   const seen = Object.fromEntries(described.map(([n, r]) => [n, r.rows.map((l) => JSON.parse(l))]))
-  const status = Object.fromEntries(parsed.map(([n, r]) => [n, r.rows.map((l) => JSON.parse(l).status)]))
   const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v)
   const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b))
   const agreement = []
   const collision = []
   const readBack = []
-  const edges = {}
-  // An edge is a Package URL one validator accepts and another calls malformed, on an identifier that holds something
-  // unusual. A difference of any other kind, or on a plain identifier, is a disagreement — except the one plain edge
-  // `docs/reference/implementation-differences.md` measures: the Rust crate refuses a namespace on `cargo` and `pypi`.
-  const PLAIN = /^ref:pkg:(?:npm\/@[a-z0-9._-]+\/[a-z0-9._-]+|[a-z]+(?:\/[a-z0-9._-]+)+)(?:@[A-Za-z0-9._+-]+(?:\/[a-z0-9._-]+)*)?$/
-  const isEdge = (name, id, i) => {
-    const pair = [status[name][i], status.typescript[i]]
-    if (name === "typescript-browser" || !id.startsWith("ref:pkg:") || !pair.includes("ok") || !pair.includes("malformed")) return false
-    if (PLAIN.test(id) && !(name === "rust" && pair[0] === "malformed" && /^ref:pkg:(?:cargo|pypi)\/[^/@]+\/[^/@]+/.test(id))) return false
-    const key = `${name} ${pair[0] === "ok" ? "accepts" : "refuses"} ${/^ref:pkg:(npm|pypi|cargo|github|golang|xpto)\//.exec(id)?.[1] ?? "other"}`
-    edges[key] = (edges[key] ?? 0) + 1
-    return true
-  }
   // The line protocol reads `\\n` and `\\r` as escapes, so an identifier holding either as text cannot be sent.
   const sendable = (id) => !/\\[nr]/.test(id)
-  let unsent = 0
   const accepted = {}
   for (const name of Object.keys(rows)) {
     const owner = new Map()
     accepted[name] = 0
     values.forEach((value, i) => {
       const [mine, theirs] = [rows[name][i], rows.typescript[i]]
-      if (!same(mine, theirs)) {
-        const id = idOf(mine) ?? idOf(theirs)
-        const oneRefused = (mine.refusal === "out-of-format") !== (theirs.refusal === "out-of-format")
-        const mayBeEdge = value.use.type === "package" && oneRefused && id
-        if (mayBeEdge && !sendable(id)) unsent++
-        else if (!(mayBeEdge && isEdge(name, id, at.get(id))))
-          agreement.push(`${name} name ${lines[i]} → ${JSON.stringify(mine)} vs ${JSON.stringify(theirs)}`)
-      }
+      if (!same(mine, theirs)) agreement.push(`${name} name ${lines[i]} → ${JSON.stringify(mine)} vs ${JSON.stringify(theirs)}`)
       const id = idOf(mine)
       if (!id) return
       accepted[name]++
@@ -142,11 +116,10 @@ if (mode === "corpus") {
     })
     seen[name].forEach((mine, i) => {
       if (!sendable(built[i]) || same(mine, seen.typescript[i])) return
-      if (!isEdge(name, built[i], i)) agreement.push(`${name} describe ${JSON.stringify(built[i])} → ${JSON.stringify(mine)} vs ${JSON.stringify(seen.typescript[i])}`)
+      agreement.push(`${name} describe ${JSON.stringify(built[i])} → ${JSON.stringify(mine)} vs ${JSON.stringify(seen.typescript[i])}`)
     })
   }
-  console.log(`inputs ${count}, accepted ${JSON.stringify(accepted)}, identifiers ${built.length}, not sendable ${unsent}`)
-  for (const key of Object.keys(edges).sort()) console.log(`edge ${key}: ${edges[key]}`)
+  console.log(`inputs ${count}, accepted ${JSON.stringify(accepted)}, identifiers ${built.length}`)
   verdict("agreement", agreement)
   verdict("collision", collision)
   verdict("read-back", readBack)
