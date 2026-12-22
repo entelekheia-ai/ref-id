@@ -7385,6 +7385,38 @@
     }
    },
    {
+    "name": "an explicit scheme version changes nothing",
+    "identifier": "ref:1:pkg:npm/@scope/x",
+    "expect": {
+     "type": "package",
+     "package": {
+      "ecosystem": "npm",
+      "name": "@scope/x"
+     }
+    },
+    "roundtrip": {
+     "type": "pkg",
+     "locator": "npm/@scope/x"
+    }
+   },
+   {
+    "name": "a subpath may open with a dot",
+    "identifier": "ref:pkg:npm/x@1.0.0/.github/a.yml",
+    "expect": {
+     "type": "package",
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "version": "1.0.0"
+     },
+     "subpath": ".github/a.yml"
+    },
+    "roundtrip": {
+     "type": "pkg",
+     "locator": "npm/x@1.0.0/.github/a.yml"
+    }
+   },
+   {
     "name": "a malformed input is null",
     "identifier": "not an identifier",
     "expect": null

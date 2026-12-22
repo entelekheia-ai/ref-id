@@ -409,7 +409,7 @@ disjoint files, and Tracks 1–5 merge together. Track 6 depends on 2–5; Track
   round trip for every result over a corpus built from `name()`'s inputs.
   Rationale: `ref:pkg:npm/x@1?a=b` came back with version `1?a=b`, which `name()` refuses. `specVersion` stays 1.7.0,
   which had not been published. What `parse()` accepts is unchanged; Plan-010 decides that.
-  Date / Author: 2026-12-22 / Danilo Borges (maintainer), as answer 12 of Plan-010; carried out here by ruling of the
+  Date / Author: 2026-12-22 / Danilo Borges (maintainer); carried out here, rather than in Plan-010, by ruling of the
   coordinating session
 
 ## Outcomes & Retrospective

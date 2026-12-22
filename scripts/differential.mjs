@@ -12,7 +12,7 @@
 // instead of with this file.
 
 import { spawn } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { readFileSync, writeFileSync } from "node:fs"
 import { availableParallelism } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -433,14 +433,35 @@ const describeInputs = [...new Set([...inputs, ...refusedPieces.map((l) => `ref:
 const describeParses = await Promise.all(
   ports.map(([name, launcher, parseArgs]) => launch(launcher, `${name} (parse, describe corpus)`, parseArgs, describeInputs)),
 )
-// The purl-validity edge, read off the parse of the same line: one side reads a Package URL the other calls malformed.
+// The purl-validity edges: a Package URL one side reads `ok` and the other calls malformed at its locator.
+//
+// EVERY ONE IS PINNED, by implementation, by which side refuses and by identifier, in differential-edges.json. Excusing
+// the kind of difference hid real faults: a review made one port refuse every scoped name with a subpath, and the run
+// still reported 0 disagreements with the count of edges a little higher. The corpus is seeded, so the list is the same
+// on every run. An edge outside the list fails, and so does a listed one that no longer happens.
+//
+//   node --experimental-strip-types scripts/differential.mjs --write-edges     rewrites the list: read its diff
+const EDGES = join(ROOT, "scripts/differential-edges.json")
+const writeEdges = process.argv.includes("--write-edges")
+const pinned = new Set(
+  writeEdges ? [] : Object.entries(JSON.parse(readFileSync(EDGES, "utf8"))).flatMap(([key, ids]) => ids.map((id) => `${key}\u0000${id}`)),
+)
+const met = new Set()
 const knownInputs = new Set()
-const readsOneSide = (a, b) => [a?.status, b?.status].sort().join() === "malformed,ok"
+let canonicalOnly = 0
 for (const [index, [name]] of ports.entries()) {
   if (index === 0 || SHARES_THE_REFERENCE_VALIDATOR.has(name)) continue
   for (const [row, input] of describeInputs.entries()) {
     const [mine, theirs] = [describeParses[0].rows?.[row], describeParses[index].rows?.[row]]
-    if (mine?.type === "pkg" && theirs?.type === "pkg" && readsOneSide(mine, theirs)) knownInputs.add(`${name}\u0000${input}`)
+    if (mine?.type !== "pkg" || theirs?.type !== "pkg") continue
+    if (mine.status === theirs.status) {
+      if (mine.canonical !== theirs.canonical) canonicalOnly += 1
+      continue
+    }
+    const refuser = [mine, theirs].find((side) => side.status === "malformed")
+    if (refuser?.part !== "locator" || ![mine, theirs].some((side) => side.status === "ok")) continue
+    knownInputs.add(`${name}\u0000${input}`)
+    met.add(`${name} ${refuser === theirs ? "refuses" : "accepts"}\u0000${input}`)
   }
 }
 const withBrowser = (name, args) => (name === "typescript-browser" ? [...args, "--browser"] : args)
@@ -539,11 +560,27 @@ await Promise.all(
 for (const c of candidates) {
   if (verdicts.get(`${c.refuser}\u0000${c.id}`) === "malformed") {
     namingKnown += 1
+    met.add(`${c.name} ${c.refuser === c.name ? "refuses" : "accepts"}\u0000${c.id}`)
     continue
   }
   namingFailures += 1
   console.error(`${c.name} (${c.label}): ${c.line}\n  reference ${c.mine}, ${c.name} ${c.theirs} — not a purl-validity edge: ${c.refuser} parses ${c.id} as ${verdicts.get(`${c.refuser}\u0000${c.id}`)}`)
 }
+if (writeEdges) {
+  const list = {}
+  for (const edge of [...met].sort()) {
+    const [key, id] = edge.split("\u0000")
+    ;(list[key] ??= []).push(id)
+  }
+  writeFileSync(EDGES, `${JSON.stringify(list, null, 1)}\n`)
+  console.error(`wrote ${met.size} edges to scripts/differential-edges.json`)
+} else {
+  const moved = [...[...met].filter((edge) => !pinned.has(edge)).map((edge) => [edge, "is a new purl-validity edge"]),
+    ...[...pinned].filter((edge) => !met.has(edge)).map((edge) => [edge, "is listed in differential-edges.json and no longer happens"])]
+  namingFailures += moved.length
+  for (const [edge, what] of moved.slice(0, 20)) console.error(`${edge.replace("\u0000", " ")}: ${what}`)
+}
+
 // The round trip, held for each implementation against itself: name(), given the input a describe() result stands
 // for (`naming.describe.roundtrip`), composes the locator that was read and the origin it carried.
 let roundTrips = 0
@@ -585,6 +622,6 @@ await Promise.all(
     }
   }),
 )
-const namingSuffix = namingKnown > 0 ? `, ${namingKnown} known purl-validity edge${namingKnown === 1 ? "" : "s"}` : ""
+const namingSuffix = `, ${namingKnown} rows on ${met.size} pinned purl-validity edges, ${canonicalOnly} spelled differently in canonical form alone (not judged here)`
 console.log(`differential: ${describeInputs.length} describe (${roundTrips} round trips) + ${namingInputs.length} name + ${OUTSIDE.length} outside-schema lines × ${ports.length} implementations, ${namingFailures} disagreement${namingFailures === 1 ? "" : "s"}${namingSuffix}`)
 process.exit(failures === 0 && pairFailures === 0 && namingFailures === 0 ? 0 : 1)
