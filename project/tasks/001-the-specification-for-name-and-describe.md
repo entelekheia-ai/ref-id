@@ -181,6 +181,17 @@ Add two modes to this port's line-protocol entry point, beside `--pairs`:
 - Deferred minor: identifiers the cause check parses (`ref:pkg:n/a/`, `.`/`..` package subpaths,
   `ref:pkg:cargo/@scope/x`) are purl-validity edges not yet listed in
   `docs/reference/implementation-differences.md`.
+- Ruling: the per-field rule is three patterns in `naming.blocks.package.patterns`, and a field outside its
+  pattern is the existing `out-of-format`, not a fifth code. — it is the same fact for the caller, the value
+  does not fit the format, and the ports already compile patterns from the specification — cost if wrong: a
+  caller cannot tell a bad field from a locator `build()` refuses without looking at the input.
+- Ruling: a name's leading `@` is admitted in any ecosystem, and only when a `/` and a name follow it. —
+  `describe()` already exempts it without reading the ecosystem, and `@x` alone opens no scope — cost if
+  wrong: `cargo/@scope/x` still reaches `build()`, where the validators disagree on it.
+- Ruling: a subpath segment is refused in its decoded form too (`%2E%2e`), and a field left off is not
+  checked. — purl-spec 5.6.7 states the segment rule on the percent-decoded value.
+- Ruling: a name with a leading, trailing or doubled `/` is refused. — such a `/` separates no namespace from
+  no name, and `acme/` with version `1` gives `acme/@1`, which `describe()` reads as having no version.
 
 ## Closure
 

@@ -87,7 +87,7 @@ export interface RefIdSpec {
     onFailure: string
   }
   naming: {
-    blocks: Record<string, { type: string; fields: Record<string, string>; flags: string[] }>
+    blocks: Record<string, { type: string; fields: Record<string, string>; flags: string[]; patterns?: Record<string, string> }>
     flags: Record<string, string>
     refusals: { code: string }[]
     observations: { code: string }[]

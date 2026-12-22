@@ -66,6 +66,16 @@ public func name(_ input: NameInput) -> NameResult {
     }
     if blockKey == "package", input.use.subpath, !input.use.version { return refuse("subpath-without-version") }
 
+    // Each field is checked before the pieces are joined: the joined locator no longer says which field a
+    // separator came from, so `build()` cannot. A pattern that does not compile is a broken build, not an input.
+    let patterns = block["patterns"] as? [String: Any] ?? [:]
+    let composed = [("name", input.package?.name), ("version", data["version"]), ("subpath", data["subpath"])]
+    for case let (field, value?) in composed {
+        guard let declared = patterns[field] as? String else { continue }
+        guard let regex = try? Grammar.of(spec).pattern(declared) else { preconditionFailure("the pattern of \(field) does not compile") }
+        guard regex.matches(value) else { return refuse("out-of-format") }
+    }
+
     var locator: String
     var qualifiers: [(String, QualifierValue)] = []
     var observations: [String] = []

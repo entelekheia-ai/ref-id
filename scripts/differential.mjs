@@ -348,11 +348,11 @@ function namingCorpus() {
   const pick = (values) => values[Math.floor(random() * values.length)]
   const absent = Symbol("absent")
   const ecosystems = ["npm", "pypi", "cargo", "NPM", "", "n/a"]
-  const names = ["x", "@scope/x", "%40scope/x", "a/b", "x y", "x@1", "@", "x/@1", "", "é", "x‮b"]
-  const versions = [absent, "1.0.0", "1.0.0%2Bb", "", "1/a", "1@2", "v1"]
+  const names = ["x", "@scope/x", "%40scope/x", "a/b", "x y", "x@1", "@", "@x", "x=1", "x&1", "x/", "x\n", "%40", "x/@1", "", "é", "x‮b"]
+  const versions = [absent, "1.0.0", "1.0.0%2Bb", "", "1/a", "1@2", "v1", "release%2F1.0", "x%401.0.0", "1=2", "1&2", "1?2", "1\n", "1/\u0301a"]
   const folderNames = ["acme-tools", "x", "a/b", "", "..", ".hidden", "a b", "x/@1"]
   const origins = [absent, ORIGIN, `${ORIGIN}.git`, "git@github.com:acme/acme-tools.git", "", "https://GitHub.com/acme/x", "https://github.com/acme/x/"]
-  const subpaths = [absent, "a.ts", "docs/guide.md", "", "../etc", "a/../b", "my file.md", "a/./b", "#x"]
+  const subpaths = [absent, "a.ts", "docs/guide.md", "", "../etc", "a/../b", "a/%2e%2E", "%2E/a", ".github/x", "...", "a//b", "a/%2", "%2Ex", "..\n", "my file.md", "a/./b", "#x"]
   const set = (object, key, value) => (value === absent ? object : { ...object, [key]: value })
   for (let i = 0; i < 4000; i += 1) {
     const input = {}

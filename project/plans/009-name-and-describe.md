@@ -97,7 +97,8 @@ never verifies it; the `identify` skill derives it today from `npm pack --dry-ru
 
 `parts` has the shape of `BuildParts` (`packages/ref-id/src/types.ts:86-94`): `type`, `locator`, and
 `qualifiers` holding `origin` only when `use.origin` is on. The locator is the concatenation of the
-supplied strings, without encoding or decoding. The caller adds everything else and calls `build()`
+supplied strings, without encoding or decoding; each package field is checked against its pattern in
+`naming.blocks.package.patterns` first. The caller adds everything else and calls `build()`
 itself: `const loc = name(...)` then `build({ ...loc.parts, qualifiers: [...] })`. Composing
 `build(name(...))` directly is the misuse this split exists to prevent, because it drops the parts
 `name()` deliberately leaves to the caller. The skill's private and public variants are two `name()`
@@ -369,6 +370,18 @@ disjoint files, and Tracks 1–5 merge together. Track 6 depends on 2–5; Track
   caller's duty, and the reference docs say so.
   Date / Author: 2026-12-17 / Danilo Borges (maintainer)
 
+- Decision: For `use.type: "package"`, `name()` applies the Package URL specification's rule to each field
+  before joining them. A `version` holding a raw `/ @ ? = & #` is refused; a `name` is refused on the same
+  characters, except the `@` opening an npm scope and the `/` between a namespace and a name; a `subpath` with
+  a `.` or `..` segment is refused. The caller percent-encodes (`release%2F1.0`). `parse()`, `build()` and
+  `describe()` do not change.
+  Rationale: `build()` receives the joined locator and cannot tell which field a `/` came from. Version
+  `release/1.0` became `ref:pkg:github/acme/x@release/1.0`, which `describe()` reads as version `release` with
+  subpath `1.0`; and name `x@1` with version `1` gave the same identifier as name `x` with version `1@1`.
+  Source: purl-spec, Clause 5 (5.3, 5.6.4, 5.6.5, 5.6.7) and Annex C. This replaces the earlier
+  recommendation to document the case as the caller's duty and refuse it in a later specification change.
+  Date / Author: 2026-12-22 / Danilo Borges (maintainer)
+
 ## Outcomes & Retrospective
 
 *Nothing yet — the plan has not started.*
@@ -377,18 +390,16 @@ disjoint files, and Tracks 1–5 merge together. Track 6 depends on 2–5; Track
 
 ## Open questions
 
-- **Parse divergence on encoded and empty version pieces (Track 6).** `ref:pkg:npm/x@1.0.0%2Bb`
-  canonicalises differently in Rust; `ref:pkg:npm/x@` and `ref:pkg:npm/x@1/` parse differently in Rust and
-  Swift. The divergence predates this plan; the describe vectors that exposed it were removed so the
-  differential stays green. Options: (a) a separate task aligns the four parsers and restores the
-  vectors; (b) record the edge in `docs/reference/implementation-differences.md` and leave it;
-  (c) fix it inside Track 6. Recommended: (a).
-- **Package subpaths and separators inside values (Track 8).** `name()` passes a package subpath with `..`
-  segments (`npm/x@1/a/../b`), because `build()` accepts it, while a folder refuses it; and a name or version
-  holding `@` or `/` makes `describe(name(x))` differ from `x` (`name: "x@1"` and `version: "1"` collide).
-  Options: (a) a later spec change refuses `.`/`..` segments in a package subpath and `@`/`/` inside a
-  package name's last segment and a version; (b) document both as the caller's duty; (c) refuse them in
-  `name()` only, beyond what `build()` refuses. Recommended: (b) now, (a) as its own spec change.
+- **Parse divergence on encoded and empty version pieces (Track 6).** The canonical form of
+  `ref:pkg:npm/x@1.0.0%2Bb` is `+` in TypeScript and Swift and `%2B` in Rust and Python; `ref:pkg:npm/x@` is
+  malformed in Swift alone and `ref:pkg:npm/x@1/` in Rust alone. The divergence predates this plan; the
+  describe vectors that exposed it were removed so the differential stays green, and the measured values are
+  recorded in `docs/reference/implementation-differences.md`. Aligning the four parsers is outside this plan.
+  Open for the maintainer: whether a separate task aligns them and restores the vectors.
+- **A separator inside `ecosystem` (Track 1).** The per-field rule covers `name`, `version` and `subpath`.
+  `ecosystem: "npm/@acme"` with `name: "x"` still gives the identifier of `ecosystem: "npm"` with
+  `name: "@acme/x"`. purl-spec 5.6.2 admits only ASCII letters, digits, `.` and `-` in a type, starting with
+  a letter. Options: (a) add a fourth pattern for `ecosystem`; (b) leave it. Recommended: (a).
 - **Idiomatic shape per port.** How each language spells the result: a TypeScript discriminated union,
   a Rust `Result<Named, Refusal>` behind a type alias, a Python dataclass or tagged union, a Swift enum.
   Track 1 proposes it with the schemas; each port track confirms it against its gate.

@@ -6,6 +6,7 @@
 // block lists and the order of the observations are read from `spec.naming`; nothing here restates them.
 
 use crate::build::build;
+use crate::grammar::Grammar;
 use crate::parse::parse;
 use crate::relations::version_tail;
 use crate::spec::{load_spec, Spec};
@@ -35,6 +36,17 @@ fn lists(block: &Value, what: &str, key: &str) -> bool {
     }
 }
 
+/// Whether a field composed into the locator fits the pattern its block declares for it, if any. Checked
+/// before the pieces are joined: the joined locator no longer says which field a separator came from, so
+/// `build()` cannot. A pattern that does not compile is a broken build, not a
+/// refusal of the input.
+fn fits(spec: &Spec, block: &Value, field: &str, value: Option<&str>) -> bool {
+    match (value, block.get("patterns").and_then(|p| p.get(field)).and_then(Value::as_str)) {
+        (Some(value), Some(pattern)) => Grammar::of(spec).and_then(|g| g.matches(spec, pattern, value)).expect("a declared field pattern compiles"),
+        _ => true,
+    }
+}
+
 /// Composes the parts `build()` takes from the facts and the choice, or refuses with one code of `naming.refusals`.
 pub fn name(input: &NameInput) -> NameResult {
     let Ok(spec) = load_spec() else { return refuse("out-of-format") };
@@ -58,6 +70,12 @@ pub fn name(input: &NameInput) -> NameResult {
     }
     if package.is_some() && choice.subpath && !choice.version {
         return refuse("subpath-without-version");
+    }
+
+    let declared_name = package.map(|p| p.name.as_str()).or(folder.map(|f| f.name.as_str()));
+    let composed = [("name", declared_name), ("version", version.filter(|_| choice.version)), ("subpath", subpath.filter(|_| choice.subpath))];
+    if !composed.iter().all(|(field, value)| fits(spec, chosen, field, *value)) {
+        return refuse("out-of-format");
     }
 
     let mut locator = match (package, folder) {

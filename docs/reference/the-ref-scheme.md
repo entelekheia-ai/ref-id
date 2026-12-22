@@ -677,7 +677,7 @@ flags `version`, `subpath` and `origin`, each off when absent. It returns `{ par
 | `block-missing` | `use.type` names a block the input does not carry |
 | `flag-without-datum` | a flag is on and its datum is absent; an empty string counts as absent |
 | `subpath-without-version` | a package subpath was asked for without a version |
-| `out-of-format` | `build()` refuses the assembled parts |
+| `out-of-format` | a package field is outside its pattern (below), or `build()` refuses the assembled parts |
 
 Observations are facts about a successful result, in the order `package-unpublished`, `package-declared`
 (a folder was chosen while a package block is present) and `folder-without-origin`. The locator is the
@@ -690,9 +690,20 @@ An argument outside the `NameInput` schema — a missing required member, a memb
 unknown member, `use.type` outside its two values — is a caller error, not a refusal: TypeScript throws a
 `TypeError`, and the Rust, Python and Swift readers refuse to construct the input.
 
-`name()` assembles what it is given. A package subpath holding `.` or `..` segments passes when `build()`
-accepts it, and a name or version holding `@` or `/` can collide with another input
-(`name: "x@1"` and `name: "x", version: "1"` give the same locator). Refusing those is the caller's duty.
+Each package field is checked before the pieces are joined, against the patterns in `naming.blocks.package.patterns`,
+because a joined locator no longer says which field a separator came from. The rule is the
+[Package URL specification](https://github.com/package-url/purl-spec)'s: a separator inside a component is
+percent-encoded, and `name()` never encodes on the caller's behalf. A field outside its pattern is refused as
+`out-of-format`:
+
+| Field | Refused | Hand over instead |
+|---|---|---|
+| `version` | a raw `/`, `@`, `?`, `=`, `&` or `#` | `release%2F1.0`, `x%401.0.0` |
+| `name` | the same, except the `@` opening a scope (`@acme/x`) and the `/` between a namespace and a name | `x%401` |
+| `subpath` | a segment that is `.` or `..`, written raw or as `%2E` | the path from the package's root |
+
+Only `name()` applies this rule. `parse()` and `build()` receive a locator already joined, and accept
+`ref:pkg:github/acme/x@release/1.0` as version `release` with the subpath `1.0`.
 
 **`describe(id)`** reads an identifier back into those facts, or returns null when it is not a well-formed
 `pkg` or `folder` identifier. It returns literal substrings: the package name keeps its namespace, and the

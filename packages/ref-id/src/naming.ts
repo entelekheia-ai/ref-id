@@ -7,6 +7,7 @@
 
 import { build } from "./build.ts"
 import { RefIdError } from "./errors.ts"
+import { pattern } from "./grammar.ts"
 import { parse } from "./parse.ts"
 import { loadSpec, SpecIntegrityError, status } from "./spec.ts"
 import type { BuildParts, Description, NameInput, NameResult } from "./types.ts"
@@ -102,6 +103,18 @@ export function name(input: NameInput): NameResult {
     if (on(flag) && datumOf(flag) === undefined) return { refusal: "flag-without-datum" }
   }
   if (blockKey === "package" && on("subpath") && !on("version")) return { refusal: "subpath-without-version" }
+
+  // Each field is checked before the pieces are joined: the joined locator no longer says which field a
+  // separator came from, so `build()` cannot.
+  const composed: Record<string, string | undefined> = {
+    name: String(own(chosen, "name")),
+    version: on("version") ? datumOf("version") : undefined,
+    subpath: on("subpath") ? datumOf("subpath") : undefined,
+  }
+  for (const [field, value] of Object.entries(composed)) {
+    const declared = block.patterns?.[field]
+    if (value !== undefined && declared !== undefined && !pattern(spec, declared).test(value)) return { refusal: "out-of-format" }
+  }
 
   let locator: string
   const qualifiers: [string, string][] = []

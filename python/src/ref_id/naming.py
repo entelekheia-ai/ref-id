@@ -78,6 +78,18 @@ def name(input_: NameInput, /) -> NameResult:
     if "version" in listed and "subpath" in listed and use.subpath and not use.version:
         return _refuse(refusals, "subpath-without-version")
 
+    # Each field is checked before the pieces are joined: the joined locator no longer says which field a
+    # separator came from, so `build()` cannot.
+    patterns = entry.get("patterns") or {}
+    composed = (
+        ("name", facts.name),
+        ("version", data.get("version") if use.version else None),
+        ("subpath", data.get("subpath") if use.subpath else None),
+    )
+    for field, value in composed:
+        if value is not None and field in patterns and not spec.grammar().matches(spec, patterns[field], value):
+            return _refuse(refusals, "out-of-format")
+
     if chosen == "package":
         locator = f"{facts.ecosystem}/{facts.name}"
     else:
