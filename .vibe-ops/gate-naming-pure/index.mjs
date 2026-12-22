@@ -33,6 +33,7 @@ const DEFAULT_MODULES = [
 ]
 
 const SLASH = { line: "//", block: ["/*", "*/"] }
+const NESTING = { ...SLASH, nested: true }
 const RUST_IO = "fs|net|process|env|io|os|thread"
 
 // `quotes`: each string opener, longest first, with the `[open, bracket, close]` of its interpolation when it has one:
@@ -44,19 +45,20 @@ const LANGUAGES = {
     quotes: [["`", ["${", "{", "}"]], ['"'], ["'"]],
     // Read with the strings in place: a TypeScript import names its module in one.
     importsInStrings: true,
-    imports: /(?:^|[;}])\s*(?:import|export)\b[^;"'`(=]*["']([^"']+)["']/gm,
+    imports: /(?:^|[;}])\s*(?:import\s*|(?:import|export)\b[^;"'`(]*?\bfrom\s*)["']([^"']+)["']/gm,
     allowed: /^\.\.?\//,
-    refused: /(?<![\w$.])(?:process|fetch|require|XMLHttpRequest|WebSocket|Deno|Bun|localStorage|globalThis)\b|\bimport\s*\(|\bimport\.meta\b/g,
+    refused: /(?<![\w$]|(?<!\.\.)\.)(?:process|window|fetch|require|XMLHttpRequest|WebSocket|Deno|Bun|localStorage|globalThis)\b|\bimport\s*\(|\bimport\.meta\b/g,
   },
   ".rs": {
-    comments: SLASH,
+    comments: NESTING,
     quotes: [['"']],
     char: /'(?:\\(?:u\{[^}]*\}|x..|.)|[^'\\])'/y,
     imports: /^\s*(?:pub\s*(?:\([^)]*\))?\s+)?(?:use|extern\s+crate)\s+(?:::)?(\w+)/gm,
     allowed: /^(?:crate|self|super|serde_json|std|core|alloc|str|char|bool|[iu](?:8|16|32|64|128|size)|f32|f64)$/,
-    roots: /(?<![\w:.>]|::\s)([a-z_]\w*)\s*::/g,
+    // The second alternative is a path from the crate root, `::name::`.
+    roots: /(?:(?<![\w:.>]|::\s)|(?<=(?:^|[^\w>:])::))([a-z_]\w*)\s*::/gm,
     // `std` is admitted as a root for its data types, so its IO modules are refused by name, wherever they sit in a `use`.
-    refused: new RegExp(String.raw`\buse\s+(?:::)?std\b[^;]*?\b(?:${RUST_IO})\b|\bstd\s*::\s*(?:${RUST_IO})\b|\.\s*(?:exists|try_exists|is_file|is_dir|is_symlink|metadata|symlink_metadata|read_dir|read_link|canonicalize)\s*\(|\binclude(?:_str|_bytes)?\s*!|\bunsafe\b`, "g"),
+    refused: new RegExp(String.raw`\buse\s*(?:::)?\{|\b(?:option_)?env\s*!|\buse\s+(?:::)?std\b[^;]*?\b(?:${RUST_IO})\b|\bstd\s*::\s*(?:${RUST_IO})\b|\.\s*(?:exists|try_exists|is_file|is_dir|is_symlink|metadata|symlink_metadata|read_dir|read_link|canonicalize)\s*\(|\binclude(?:_str|_bytes)?\s*!|\bunsafe\b`, "g"),
   },
   ".py": {
     comments: { line: "#" },
@@ -68,9 +70,9 @@ const LANGUAGES = {
     refused: /(?<![\w.])(?:open|exec|eval|input|__import__)\s*\(/g,
   },
   ".swift": {
-    comments: SLASH,
+    comments: NESTING,
     quotes: [['"""', ["\\(", "(", ")"]], ['"', ["\\(", "(", ")"]]],
-    imports: /^\s*(?:(?:@\w+(?:\([^)]*\))?|public|package|internal|fileprivate|private)\s+)*import\s+(?:(?:struct|class|enum|func|protocol|typealias|var|let)\s+)?(\w+)/gm,
+    imports: /(?:^|;)\s*(?:(?:@\w+(?:\([^)]*\))?|public|package|internal|fileprivate|private)\s+)*import\s+(?:(?:struct|class|enum|func|protocol|typealias|var|let)\s+)?(\w+)/gm,
     allowed: /^Foundation$/,
     refused: /\b(?:FileManager|FileHandle|InputStream|OutputStream|URLSession|URLRequest|Process|ProcessInfo|CommandLine|Pipe|Bundle|UserDefaults|NSHomeDirectory|NSTemporaryDirectory|NSUserName|fopen|getenv)\b|\b(?:Data|String|NSData|NSString|NSDictionary|NSArray|init)\s*\(\s*contentsOf|\.write\s*\(\s*to/g,
   },
@@ -94,6 +96,16 @@ function strip(source, language) {
     erase(bare, at, end)
     at = end
   }
+  // Past a Python format spec, up to the brace that closes its field: text, except a field nested in it.
+  const readSpec = () => {
+    while (at < source.length && source[at] !== "}" && source[at] !== "\n") {
+      if (source[at] === "{") {
+        at++
+        readCode("{", "}")
+      } else erase(bare, at, at + 1)
+      at++
+    }
+  }
   const readString = ([quote, interpolation]) => {
     const interpolates = interpolation && (!language.interpolates || language.interpolates.test(source.slice(Math.max(0, at - 3), at)))
     at += quote.length
@@ -110,7 +122,8 @@ function strip(source, language) {
         at += 2
         continue
       }
-      const step = source[at] === "\\" ? 2 : 1
+      // In an f-string a backslash does not escape a brace: `\{x}` is a backslash and a field.
+      const step = source[at] === "\\" && !(interpolates && language.interpolates && source[at + 1] === "{") ? 2 : 1
       // An unclosed one-line quote ends with its line, so a stray apostrophe cannot blank the rest of the file.
       if (source[at] === "\n" && quote.length === 1 && quote !== "`" && !language.char) return
       erase(bare, at, at + step)
@@ -120,15 +133,32 @@ function strip(source, language) {
   }
   const readCode = (open, close) => {
     let depth = 0
+    let brackets = 0
+    const inField = close !== undefined && language.interpolates !== undefined
     while (at < source.length) {
-      if (source.startsWith(line, at)) {
+      if (inField && depth === 0 && brackets === 0 && source[at] === ":") {
+        readSpec()
+        return
+      }
+      if (inField && "([".includes(source[at])) brackets++
+      if (inField && ")]".includes(source[at])) brackets--
+      if (!inField && source.startsWith(line, at)) {
         const end = source.indexOf("\n", at)
         skipTo(end < 0 ? source.length : end)
         continue
       }
       if (block && source.startsWith(block[0], at)) {
-        const end = source.indexOf(block[1], at + 2)
-        skipTo(end < 0 ? source.length : end + 2)
+        let end = at + 2
+        for (let open = 1; open > 0 && end < source.length; ) {
+          if (source.startsWith(block[1], end)) open--
+          else if (language.comments.nested && source.startsWith(block[0], end)) open++
+          else {
+            end++
+            continue
+          }
+          end += 2
+        }
+        skipTo(Math.min(end, source.length))
         continue
       }
       if (language.char) {
@@ -197,8 +227,10 @@ export default {
       }
       // A `use` is judged above by its first segment; the segments inside its braces are not roots.
       const paths = bare.replace(/^\s*(?:pub\s*(?:\([^)]*\))?\s+)?use\b[^;]*;/gm, blank)
+      // What an admitted `use` brought in may root a path: `use std::fmt;` then `fmt::Display`.
+      const brought = new Set(language.roots ? [...bare.matchAll(/\buse\b([^;]*);/g)].flatMap((match) => match[1].match(/\w+/g) ?? []) : [])
       for (const match of language.roots ? paths.matchAll(language.roots) : []) {
-        if (language.allowed.test(match[1])) continue
+        if (language.allowed.test(match[1]) || (brought.has(match[1]) && !match.input.slice(0, match.index).endsWith("::"))) continue
         findings.push({ rule: RULE, file, line: lineAt(bare, match.index), evidence: `reaches into \`${match[1]}\`, which is not on the list this module may name` })
       }
       for (const match of bare.matchAll(language.refused)) {
