@@ -93,8 +93,7 @@ for (const type of ["__proto__", "constructor", "toString", "hasOwnProperty"]) n
 named("name __proto__ member", () => JSON.parse('{"__proto__":{"folder":{"name":"x"}},"use":{"type":"folder"}}'))
 named("name inherited use", () => Object.create({ folder: { name: "x" }, use: { type: "folder" } }))
 named("name inherited flag", () => ({ folder: { name: "x", origin: "https://a.b/c" }, use: Object.assign(Object.create({ origin: true }), { type: "folder" }) }))
-named("in-memory-name getter toggles", () => { let n = 0; return { package: { get ecosystem() { return ["npm", "npm"][n++] ?? "npm/@a" }, name: "x", published: true }, use: { type: "package" } } })
-named("in-memory-name getter throws a string", () => ({ folder: { name: "x" }, get use() { return { get type() { return "folder" } } } }))
+named("name getter toggles", () => { let n = 0; return { package: { get ecosystem() { return ["npm", "npm"][n++] ?? "npm/@a" }, name: "x", published: true }, use: { type: "package" } } })
 for (const s of ["", "ref:", "ref:folder:\ud800", "ref:pkg:npm/\ud800@1", "ref:pkg:npm/x@", "ref:pkg:npm/x@1/", "ref:__proto__:a", "ref:constructor:a", "ref:pkg:@/@", "ref:folder:a;origin="]) run(`describe ${JSON.stringify(s)}`, () => m.describe(s))
 run("ill-typed describe null", () => m.describe(null))
 if (!browser) {

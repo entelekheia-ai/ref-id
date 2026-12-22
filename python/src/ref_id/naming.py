@@ -6,7 +6,8 @@ codes and the order they run in.
 """
 from __future__ import annotations
 
-from typing import Any
+from dataclasses import fields
+from typing import Any, TypeVar
 
 from .build import build
 from .errors import BuildError
@@ -16,14 +17,41 @@ from .types import (
     BuildParts,
     Description,
     FolderDescription,
+    FolderFacts,
     Named,
     NameInput,
     NameResult,
+    NameUse,
     PackageDescription,
+    PackageFacts,
     Refusal,
 )
 
 __all__ = ["describe", "name"]
+
+_Facts = TypeVar("_Facts", NameUse, PackageFacts, FolderFacts)
+
+
+def _plain(value: Any) -> Any:
+    """The text of a `str` subclass. Formatting one may write something else: a `(str, Enum)` member equal to
+    `npm` formats as `Ecosystem.NPM`, so the pattern would check one text and the locator carry another."""
+    return str.__str__(value) if isinstance(value, str) else value
+
+
+def _taken(kind: type[_Facts], given: _Facts) -> _Facts:
+    return kind(**{field.name: _plain(getattr(given, field.name)) for field in fields(kind)})
+
+
+def _read_once(given: NameInput) -> NameInput:
+    """A copy made by reading each attribute once. `name()` checks and composes from it alone, so an attribute
+    that changes its answer cannot be checked with one value and composed with another."""
+    package, folder = given.package, given.folder
+    return NameInput(
+        use=_taken(NameUse, given.use),
+        package=None if package is None else _taken(PackageFacts, package),
+        folder=None if folder is None else _taken(FolderFacts, folder),
+        subpath=_plain(given.subpath),
+    )
 
 
 def _blocks(spec: Spec) -> dict[str, Any]:
@@ -58,6 +86,7 @@ def _refuse(declared: list[str], code: str) -> Refusal:
 
 def name(input_: NameInput, /) -> NameResult:
     """Composes the parts of an identifier from the caller's facts and choice. A refusal is returned."""
+    input_ = _read_once(input_)
     spec = load_spec()
     blocks = _blocks(spec)
     refusals = _codes(spec, "refusals")

@@ -320,8 +320,8 @@ class NameInput:
         """Reads the `NameInput` JSON shape the vectors and the line protocol carry. The value is checked
         against `openRPC.components.schemas.NameInput` of the embedded specification, walked as written; a
         value outside it raises `ValueError("not a NameInput: …")`. A specification without that schema
-        raises `SpecIntegrityError`, never accepts."""
-        _check(obj, _name_input_schema(), "input")
+        raises `SpecIntegrityError`, never accepts. Each member is read once: what is checked is what is kept."""
+        obj = _read(obj, _name_input_schema(), "input")
         assert isinstance(obj, dict)
         package = obj.get("package")
         folder = obj.get("folder")
@@ -357,8 +357,10 @@ _JSON_TYPES: dict[str, type | tuple[type, ...]] = {
 }
 
 
-def _check(value: object, schema: Mapping[str, Any], where: str) -> None:
-    """Walks `type`, `enum`, `required`, `properties` and `additionalProperties` of a schema node."""
+def _read(value: object, schema: Mapping[str, Any], where: str) -> object:
+    """Walks `type`, `enum`, `required`, `properties` and `additionalProperties` of a schema node, and returns
+    the value checked. A mapping comes back as a plain `dict` made in one pass over it, so one that answers
+    differently on a second read cannot be checked with one member and kept with another."""
     declared = schema.get("type")
     if declared is not None:
         expected = _JSON_TYPES.get(declared) if isinstance(declared, str) else None
@@ -374,18 +376,22 @@ def _check(value: object, schema: Mapping[str, Any], where: str) -> None:
     if isinstance(enum, list) and value not in enum:
         raise _not_a_name_input(f"{where} is not one of the declared values")
     if not isinstance(value, dict):
-        return
+        return value
     properties = schema.get("properties")
     properties = properties if isinstance(properties, dict) else {}
-    required = schema.get("required")
-    for key in required if isinstance(required, list) else []:
-        if key not in value:
-            raise _not_a_name_input(f"{where}.{key} is missing")
+    taken: dict[Any, object] = {}
     for key, member in value.items():
         if key in properties and isinstance(properties[key], dict):
-            _check(member, properties[key], f"{where}.{key}")
+            taken[key] = _read(member, properties[key], f"{where}.{key}")
         elif schema.get("additionalProperties") is False:
             raise _not_a_name_input(f"{where}.{key} is not a member")
+        else:
+            taken[key] = member
+    required = schema.get("required")
+    for key in required if isinstance(required, list) else []:
+        if key not in taken:
+            raise _not_a_name_input(f"{where}.{key} is missing")
+    return taken
 
 
 @dataclass(frozen=True, slots=True)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import subprocess
 import sys
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
@@ -141,3 +142,83 @@ def test_name_line_protocol_survives_unreadable_lines() -> None:
     )
     assert done.stdout.splitlines() == ['{"threw":"not a NameInput"}'] * len(lines)
     assert done.returncode == 1
+
+
+class _ShiftingDict(dict):  # type: ignore[type-arg]
+    """A mapping that answers its real members on the first pass over it, and `later` for each one after."""
+
+    def __init__(self, members: dict[str, Any], later: Any) -> None:
+        super().__init__({k: _ShiftingDict(v, later) if isinstance(v, dict) else v for k, v in members.items()})
+        self._later = later
+        self._passes = 0
+
+    def items(self) -> Any:
+        self._passes += 1
+        return list(super().items()) if self._passes == 1 else [(k, self._later) for k in self]
+
+    def __getitem__(self, key: str) -> Any:
+        return super().__getitem__(key) if self._passes == 0 else self._later
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return super().get(key, default) if self._passes == 0 else self._later
+
+
+def _shifting_object(members: dict[str, Any], later: Any, reads: dict[str, int], at: str = "") -> Any:
+    """An object whose attributes answer their real value on the first read and `later` after it."""
+
+    def attribute(key: str, first: Any) -> property:
+        def read(_self: Any) -> Any:
+            reads[at + key] = reads.get(at + key, 0) + 1
+            return first if reads[at + key] == 1 else later
+
+        return property(read)
+
+    return type(
+        "Shifting",
+        (),
+        {k: attribute(k, _shifting_object(v, later, reads, f"{at}{k}.") if isinstance(v, dict) else v) for k, v in members.items()},
+    )()
+
+
+_USE = {"version": False, "subpath": False, "origin": False}
+_READ_ONCE: list[dict[str, Any]] = [
+    {
+        "package": {"ecosystem": "npm", "name": "x", "version": "1", "published": False},
+        "subpath": "a.ts",
+        "use": {**_USE, "type": "package", "version": True, "subpath": True},
+    },
+    {
+        "package": {"ecosystem": "npm", "name": "x", "version": "1", "published": True},
+        "folder": {"name": "x", "origin": "https://github.com/a/b"},
+        "subpath": "a.ts",
+        "use": {**_USE, "type": "folder", "subpath": True, "origin": True},
+    },
+]
+
+
+@pytest.mark.parametrize("plain", _READ_ONCE)
+@pytest.mark.parametrize("later", ["npm/@a", True, None])
+def test_from_json_reads_a_mapping_once(plain: dict[str, Any], later: Any) -> None:
+    assert ref_id.NameInput.from_json(_ShiftingDict(plain, later)) == ref_id.NameInput.from_json(plain)
+
+
+@pytest.mark.parametrize("plain", _READ_ONCE)
+@pytest.mark.parametrize("later", ["npm/@a", True, None])
+def test_name_reads_each_attribute_once(plain: dict[str, Any], later: Any) -> None:
+    reads: dict[str, int] = {}
+    result = ref_id.name(_shifting_object({"folder": None, **plain}, later, reads))
+    assert isinstance(result, ref_id.Named)
+    assert result == ref_id.name(ref_id.NameInput.from_json(plain))
+    assert {path: count for path, count in reads.items() if count != 1} == {}
+
+
+class _Ecosystem(str, Enum):
+    NPM = "npm"
+
+
+def test_name_composes_the_text_of_a_str_enum_not_its_format() -> None:
+    """`format()` of a `(str, Enum)` member writes `_Ecosystem.NPM`; its text is `npm`."""
+    facts = ref_id.PackageFacts(ecosystem=_Ecosystem.NPM, name="x", published=True)
+    result = ref_id.name(ref_id.NameInput(use=ref_id.NameUse(type="package"), package=facts))
+    assert isinstance(result, ref_id.Named)
+    assert result.parts.locator == "npm/x"
