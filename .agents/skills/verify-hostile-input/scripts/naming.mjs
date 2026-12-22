@@ -15,7 +15,8 @@
 //   read-back   `describe()` of the identifier `name()` built does not return the package facts it was given
 //   crash       an implementation exited non-zero or printed fewer rows than it read
 // `timing` pumps one field per generator, at two sizes or more, and flags cost or output growing faster than the
-// input. Growth past 1.5 times the size growth is timed again at twice the largest size before it is reported.
+// input. Growth past 1.5 times the size growth is timed again, three times at the largest size and at twice it, before
+// it is reported. Not seen: a super-linear cost under about 0.15 s at the largest size, or under a larger linear one.
 // Exit 1 when any verdict is not `none`.
 
 import { spawn } from "node:child_process"
@@ -102,7 +103,7 @@ if (mode === "corpus") {
   // An edge is a Package URL one validator accepts and another calls malformed, on an identifier that holds something
   // unusual. A difference of any other kind, or on a plain identifier, is a disagreement — except the one plain edge
   // `docs/reference/implementation-differences.md` measures: the Rust crate refuses a namespace on `cargo` and `pypi`.
-  const PLAIN = /^ref:pkg:[a-z]+(?:\/[a-z0-9.-]+)+(?:@[A-Za-z0-9.-]+(?:\/[a-z0-9.-]+)*)?$/
+  const PLAIN = /^ref:pkg:(?:npm\/@[a-z0-9._-]+\/[a-z0-9._-]+|[a-z]+(?:\/[a-z0-9._-]+)+)(?:@[A-Za-z0-9._+-]+(?:\/[a-z0-9._-]+)*)?$/
   const isEdge = (name, id, i) => {
     const pair = [status[name][i], status.typescript[i]]
     if (name === "typescript-browser" || !id.startsWith("ref:pkg:") || !pair.includes("ok") || !pair.includes("malformed")) return false
@@ -123,8 +124,9 @@ if (mode === "corpus") {
       if (!same(mine, theirs)) {
         const id = idOf(mine) ?? idOf(theirs)
         const oneRefused = (mine.refusal === "out-of-format") !== (theirs.refusal === "out-of-format")
-        if (id && !sendable(id)) unsent++
-        else if (!(value.use.type === "package" && oneRefused && id && isEdge(name, id, at.get(id))))
+        const mayBeEdge = value.use.type === "package" && oneRefused && id
+        if (mayBeEdge && !sendable(id)) unsent++
+        else if (!(mayBeEdge && isEdge(name, id, at.get(id))))
           agreement.push(`${name} name ${lines[i]} → ${JSON.stringify(mine)} vs ${JSON.stringify(theirs)}`)
       }
       const id = idOf(mine)
@@ -151,8 +153,8 @@ if (mode === "corpus") {
   verdict("crash", crash)
 } else {
   const sizes = (rest.length ? rest : ["100000", "1000000"]).map(Number)
-  if (sizes.length < 2) {
-    console.error("usage: naming.mjs timing <size> <larger size> […] — growth needs two sizes")
+  if (sizes.length < 2 || !sizes.every((n, i) => Number.isInteger(n) && n > (i ? sizes[i - 1] : 0))) {
+    console.error("usage: naming.mjs timing <size> <larger size> […] — growth needs two whole, increasing sizes")
     process.exit(2)
   }
   const pk = (over, subpath) => JSON.stringify({ package: { ecosystem: "npm", name: "x", version: "1", published: true, ...over }, ...(subpath === undefined ? {} : { subpath }), use: { type: "package", version: true, ...(subpath === undefined ? {} : { subpath: true }) } })
@@ -183,6 +185,7 @@ if (mode === "corpus") {
   const startup = {}
   for (const flag of ["--name", "--describe"]) for (const [n, c, a] of launchers(flag)) startup[n + flag] = (await run(c, a, (flag === "--name" ? fo({}) : "ref:folder:a") + "\n")).seconds
   const [slow, big, dead] = [[], [], []]
+  const died = (r) => r.rows[0] === undefined || !(r.code === 0 || (r.code === 1 && r.rows[0].includes('"threw"')))
   for (const [generator, [flag, make]] of Object.entries(generators)) {
     const cells = []
     for (const [name, command, args] of launchers(flag)) {
@@ -194,7 +197,7 @@ if (mode === "corpus") {
         seconds.push(r.code === "SIGKILL" ? Infinity : Math.max(r.seconds - startup[name + flag], 0))
         // `--name` exits 1 after a line outside the schema, having printed its row; anything else is a death.
         row = r.rows[0]
-        if (row === undefined || !(r.code === 0 || (r.code === 1 && row.includes('"threw"')))) dead.push(`${name} ${generator} n=${n} exit ${r.code} ${r.err}`)
+        if (died(r)) dead.push(`${name} ${generator} n=${n} exit ${r.code} ${r.err}`)
         else {
           const ratio = longest(JSON.parse(row)) / Buffer.byteLength(line)
           if (ratio > 3) big.push(`${name} ${generator} n=${n} out×${ratio.toFixed(1)}`)
@@ -204,8 +207,19 @@ if (mode === "corpus") {
       // input doubles a linear cost and quadruples a quadratic one.
       const growth = seconds.at(-1) / Math.max(seconds.at(-2), 0.01)
       if (growth > 1.5 * (sizes.at(-1) / sizes.at(-2))) {
-        const again = await run(command, args, make(2 * sizes.at(-1)) + "\n")
-        const doubled = (again.code === "SIGKILL" ? Infinity : again.seconds - startup[name + flag]) / seconds.at(-1)
+        // The lowest of three: another process can only add time.
+        const lowest = async (n) => {
+          let best = Infinity
+          for (let i = 0; i < 3; i++) {
+            const r = await run(command, args, make(n) + "\n")
+            if (r.code === "SIGKILL") return Infinity
+            if (died(r)) dead.push(`${name} ${generator} n=${n} exit ${r.code} ${r.err}`)
+            best = Math.min(best, r.seconds - startup[name + flag])
+          }
+          return best
+        }
+        const once = await lowest(sizes.at(-1))
+        const doubled = (await lowest(2 * sizes.at(-1))) / Math.max(once, 0.01)
         if (!(doubled <= 3)) slow.push(`${name} ${generator} ×${growth.toFixed(0)}, then ×${doubled.toFixed(1)} for ×2`)
       }
       const kind = row === undefined ? "none" : (Object.keys(JSON.parse(row) ?? { null: 0 }).join("+") || "?")
