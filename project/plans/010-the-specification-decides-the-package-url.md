@@ -16,7 +16,7 @@ vibe-ops-template: plan@3
 
 | Field | Value |
 |---|---|
-| Status | Backlog |
+| Status | In Progress |
 | Created | 2026-12-22 |
 | Author | Danilo Borges |
 | Depends on | Plan-009 (its branch carries specification 1.7.0; implementation starts after it reaches `main`) |
@@ -96,10 +96,10 @@ value. The rest are per-type rules the plan leaves out, uppercase qualifier keys
 `git` case, and `brew/node@20@20.10.0`, refused under question 11. The suite's `build` cases and its
 inputs with a `#` were not run.
 
-### The rule, as recommended
+### The rule
 
-The source is ECMA-427, Clause 5 and Annex C, read in the purl-spec repository. Every choice marked with
-a question number is open and is settled by the answers to *Open questions*.
+The source is ECMA-427, Clause 5 and Annex C, read in the purl-spec repository. Every choice is settled by
+the answers of 2026-12-22 in the Decision Log, cited below by question number.
 
 ```mermaid
 flowchart TD
@@ -159,7 +159,7 @@ which the manifest's `"0.7"` already admits, changes `&` in a qualifier value.
 
 ### What breaks
 
-Under the recommended answers these shapes, `ok` today in the implementations named, become `malformed`.
+These shapes, `ok` today in the implementations named, become `malformed`.
 The changeset lists them.
 
 | Shape | Example | Breaks |
@@ -187,7 +187,7 @@ The changeset lists them.
   field; otherwise a minor contradicts the written rule.
 - **An older package given the newer file** checks only the major, so it ignores `packageUrl` silently.
   The changeset says so.
-- **The delegation rule.** `pkg` is the only type whose validator is delegated, so after question 1-A
+- **The delegation rule.** `pkg` is the only type whose validator is delegated, so after answer 1
   nothing is delegated for a locator. ADR-0007 replaces the rule instead of adding a second exception to ADR-0002.
 
 - **`name()` and `build()`.** `name()` must never return parts `build()` refuses. Its field patterns are
@@ -207,8 +207,7 @@ The changeset lists them.
 
 - [ ] **Track 1 — The specification.** The `packageUrl` key, the definition of `canonical`, the vectors
   (every point listed in the rule, every shape under *What breaks*, both removed `describe` vectors, `name`
-  vectors), the `version.mints` wording, the version bump, the reseal, the embedded copies and ADR-0007 if
-  question 1 calls for it. Main loop. Acceptance: `spec-sealed`,
+  vectors), the `version.mints` wording, the version bump, the reseal, the embedded copies and ADR-0007 as answer 1 requires. Main loop. Acceptance: `spec-sealed`,
   `openrpc-valid` and `surface-generated` pass. Dossier: 007.
 - [ ] **Track 2 — TypeScript.** Both builds. `ref-id-port-implementer`. Acceptance: `npm test`,
   `npm run build` and `npm run test:surface` green. Dossier: 008.
@@ -269,7 +268,7 @@ the branch merges only with all four green. Track 6 depends on 2–5, and Track 
   specification must agree with this plan.
   Date / Author: 2026-12-22 / Danilo Borges
 
-- Decision: If question 10 is answered A, `version.mints` and `AGENTS.md` say that the clause speaks of the
+- Decision: `version.mints` and `AGENTS.md` say that the clause speaks of the
   identifier, not of `canonical`.
   Rationale: without it the minor contradicts the written rule.
   Date / Author: 2026-12-22 / the coordinating session, reversible by Danilo Borges
@@ -279,74 +278,80 @@ the branch merges only with all four green. Track 6 depends on 2–5, and Track 
   Rationale: the first rule let four implementers diverge on inputs no vector named.
   Date / Author: 2026-12-22 / review requested by Danilo Borges
 
+- Decision: All twelve questions raised by this plan are answered A, the recommendation. Answers 1, 2 and 4
+  replace what was decided on 2026-09-28 about them ("after its library", "npm lowercases namespace and
+  name", undecodable escapes as "known edges rather than specification rules"). The questions as asked, with
+  the option refused:
+
+  1. **Who reads the Package URL.** *Reopens "after its library" (2026-09-28) and the delegation rule.*
+     A: each implementation reads it in-house under the specification's rule, as Swift already does, and the
+     three libraries leave the runtime dependencies; a new ADR records the exception. B: keep the
+     libraries, applying the rule around them; Rust and TypeScript keep refusing what their libraries refuse,
+     so the *Validity* table cannot be emptied.
+  2. **Case of `npm` names.** *Reopens "npm lowercases namespace and name" (2026-09-28).*
+     `types/npm-definition.json` declares both `case_sensitive: true`, since old packages keep mixed case.
+     A: as written, `pkg:npm/%40AcMe/X@2.0.0` (today's Swift answer). B: `pkg:npm/%40acme/x@2.0.0` (today's
+     TypeScript answer).
+  3. **Rules of one package type** — a namespace required or prohibited, julia's `uuid`, conan's `channel`.
+     Clause 5.7 calls a violation invalid. A: accept; nothing stored breaks. B: refuse; `github/x@1`,
+     `golang/x@1` and `deb/x@1` are `ok` in all four today and become `malformed`, and a later registry
+     edit could turn more stored identifiers `malformed`.
+  4. **An escape that does not decode** (`a@1%zz`, `a@1%C3`). *Reopens "known edges rather than
+     specification rules" (2026-09-28).* A: `malformed`; breaks Rust, Swift and Python for `%zz`, and Swift
+     and Python for `%C3`. B: read it as literal text (`%25zz`); two different locators then share one
+     canonical form. Under either answer a lone surrogate is `malformed`, as in Python: only TypeScript accepts
+     it, and distinct surrogates share the canonical `%EF%BF%BD`. Rust and Swift strings cannot hold one.
+  5. **A name that is missing or opens on a raw `@`, a namespace segment holding `%2F`, and a malformed
+     type** (`npm/acme/@1`, `npm/@x@1.0.0`, `npm/@ac`, `npm/x/`, `generic/a%2Fb/c@1`, ` npm/x@1`,
+     `n+m/x@1`, `n_m/x@1`), **or a `.` or `..` segment before the version** (`npm/a/%2E%2E/x@1`, whose
+     canonical form today is `pkg:npm/a/../x@1` in all four, a path that climbs a directory). A: `malformed`,
+     and write `%40x` for a name that starts with `@`. This also settles the nested
+     `by=ref:pkg:npm/@ac%23me/profiles@0.1.0`, whose decoded locator is `npm/@ac`. B: accept each with one
+     declared reading. Under both, a raw `@` opening a **namespace** segment stays `ok` for every type
+     (`github/@a/x`, `github/b/@a/x`): the scheme's cut already gives that `@` to the namespace. Only Python
+     changes; today it refuses the first and reads the second as version `a/x`.
+  6. **Empty pieces.** A: refuse only the empty version (`x@`), and drop the others (`x@1/`, `x@1/a//b`,
+     `x@1?`), which breaks nothing. Today `x@` has three readings: `describe()` gives null, `relate` calls its
+     version different from that of `x`, and `canonical` is `pkg:npm/x`. B: accept and drop every one,
+     `x@` included. Under both, `describe()` returns null for `ref:pkg:npm/x@`.
+  7. **A `.` or `..` segment in the subpath** (`x@1/../b`). A: `malformed`, as `folder` and `name()` already
+     do; breaks TypeScript, Swift and Python. B: drop it, so `a/../b` canonicalises to `a/b`, a different
+     file.
+  8. **Qualifiers: a repeated key, a key without `=`, a malformed key** (`?a=1&a=2`, `?a`, `?1a=x`).
+     A: `malformed`, as the scheme's own state keys are; a repeated key breaks all four, `?a` breaks
+     TypeScript and Rust, `?1a=x` breaks Swift. B: the last value wins and a key without `=` is dropped.
+  9. **Which types normalise.** A: the seven rows on which TypeScript, Rust and Python already agree:
+     lowercase namespace and name for `github`, `bitbucket`, `composer` and `hex`, namespace for `qpkg`, version
+     for `huggingface`; and for the `pypi` name, `lowercase` then a collapse of `-`, `_` and `.` into `-`, as its
+     definition says. B: every type purl-spec marks `case_sensitive: false`, about 20 rows of a registry
+     edited upstream. C: no rows. A row added later is a minor, because `canonical` is not to be stored.
+  10. **Version number.** A: `specVersion` 1.8.0, a minor. The `version.mints` clause on "normalisation or
+      percent-encoding" protects identity, and `canonical` is outside identity; Plan-008 tightened validity
+      inside a minor too. B: a new major, `ref:2:`, which every existing reader reports as `unsupported`.
+  11. **A raw `@` that two readings place differently** (`x@1@2`, `x?a=b@c`). The scheme's identity reads the
+      first `@` inside a segment; the libraries read `x@1@2` as name `x@1`, version `2`, and the `@` of
+      `x?a=b@c` as part of the qualifier. A: `malformed`, and the writer encodes it as `%40`, which the Package
+      URL standard already requires; breaks all four. B: keep the identity reading, so `x@1@2` is version
+      `1@2` and `x?a=b@c/d` has a subpath and no version.
+  12. **`describe()` on a locator with qualifiers.** For `ref:pkg:npm/x@1?a=b` it returns version `1?a=b`, which
+      `name()` refuses as `out-of-format`, so the round trip Plan-009 promises fails. No vector covers it.
+      A: `describe()` returns null whenever `name()` would refuse a piece, as it already does for an empty
+      piece. B: keep it and document it. Both are cheap only while 1.7.0 is unreleased.
+
+  Rationale: one rule read the same way in four languages, at the cost of the shapes under *What breaks*.
+  A fork of the three libraries was considered and rejected: the parts to change are the ones a fork would
+  keep, Swift has no library to fork, and three more packages would need publishing.
+  Date / Author: 2026-12-22 / Danilo Borges
+
 ## Outcomes & Retrospective
 
 *Nothing yet — the plan has not started.*
 
 ---
 
-## Open questions
-
-Each question lists what changes for an identifier already stored. The recommendation is option A.
-
-1. **Who reads the Package URL.** *Reopens "after its library" (2026-09-28) and the delegation rule.*
-   A: each implementation reads it in-house under the specification's rule, as Swift already does, and the
-   three libraries leave the runtime dependencies; a new ADR records the exception. B: keep the
-   libraries, applying the rule around them; Rust and TypeScript keep refusing what their libraries refuse,
-   so the *Validity* table cannot be emptied.
-2. **Case of `npm` names.** *Reopens "npm lowercases namespace and name" (2026-09-28).*
-   `types/npm-definition.json` declares both `case_sensitive: true`, since old packages keep mixed case.
-   A: as written, `pkg:npm/%40AcMe/X@2.0.0` (today's Swift answer). B: `pkg:npm/%40acme/x@2.0.0` (today's
-   TypeScript answer).
-3. **Rules of one package type** — a namespace required or prohibited, julia's `uuid`, conan's `channel`.
-   Clause 5.7 calls a violation invalid. A: accept; nothing stored breaks. B: refuse; `github/x@1`,
-   `golang/x@1` and `deb/x@1` are `ok` in all four today and become `malformed`, and a later registry
-   edit could turn more stored identifiers `malformed`.
-4. **An escape that does not decode** (`a@1%zz`, `a@1%C3`). *Reopens "known edges rather than
-   specification rules" (2026-09-28).* A: `malformed`; breaks Rust, Swift and Python for `%zz`, and Swift
-   and Python for `%C3`. B: read it as literal text (`%25zz`); two different locators then share one
-   canonical form. Under either answer a lone surrogate is `malformed`, as in Python: only TypeScript accepts
-   it, and distinct surrogates share the canonical `%EF%BF%BD`. Rust and Swift strings cannot hold one.
-5. **A name that is missing or opens on a raw `@`, a namespace segment holding `%2F`, and a malformed
-   type** (`npm/acme/@1`, `npm/@x@1.0.0`, `npm/@ac`, `npm/x/`, `generic/a%2Fb/c@1`, ` npm/x@1`,
-   `n+m/x@1`, `n_m/x@1`), **or a `.` or `..` segment before the version** (`npm/a/%2E%2E/x@1`, whose
-   canonical form today is `pkg:npm/a/../x@1` in all four, a path that climbs a directory). A: `malformed`,
-   and write `%40x` for a name that starts with `@`. This also settles the nested
-   `by=ref:pkg:npm/@ac%23me/profiles@0.1.0`, whose decoded locator is `npm/@ac`. B: accept each with one
-   declared reading. Under both, a raw `@` opening a **namespace** segment stays `ok` for every type
-   (`github/@a/x`, `github/b/@a/x`): the scheme's cut already gives that `@` to the namespace. Only Python
-   changes; today it refuses the first and reads the second as version `a/x`.
-6. **Empty pieces.** A: refuse only the empty version (`x@`), and drop the others (`x@1/`, `x@1/a//b`,
-   `x@1?`), which breaks nothing. Today `x@` has three readings: `describe()` gives null, `relate` calls its
-   version different from that of `x`, and `canonical` is `pkg:npm/x`. B: accept and drop every one,
-   `x@` included. Under both, `describe()` returns null for `ref:pkg:npm/x@`.
-7. **A `.` or `..` segment in the subpath** (`x@1/../b`). A: `malformed`, as `folder` and `name()` already
-   do; breaks TypeScript, Swift and Python. B: drop it, so `a/../b` canonicalises to `a/b`, a different
-   file.
-8. **Qualifiers: a repeated key, a key without `=`, a malformed key** (`?a=1&a=2`, `?a`, `?1a=x`).
-   A: `malformed`, as the scheme's own state keys are; a repeated key breaks all four, `?a` breaks
-   TypeScript and Rust, `?1a=x` breaks Swift. B: the last value wins and a key without `=` is dropped.
-9. **Which types normalise.** A: the seven rows on which TypeScript, Rust and Python already agree:
-   lowercase namespace and name for `github`, `bitbucket`, `composer` and `hex`, namespace for `qpkg`, version
-   for `huggingface`; and for the `pypi` name, `lowercase` then a collapse of `-`, `_` and `.` into `-`, as its
-   definition says. B: every type purl-spec marks `case_sensitive: false`, about 20 rows of a registry
-   edited upstream. C: no rows. A row added later is a minor, because `canonical` is not to be stored.
-10. **Version number.** A: `specVersion` 1.8.0, a minor. The `version.mints` clause on "normalisation or
-    percent-encoding" protects identity, and `canonical` is outside identity; Plan-008 tightened validity
-    inside a minor too. B: a new major, `ref:2:`, which every existing reader reports as `unsupported`.
-11. **A raw `@` that two readings place differently** (`x@1@2`, `x?a=b@c`). The scheme's identity reads the
-    first `@` inside a segment; the libraries read `x@1@2` as name `x@1`, version `2`, and the `@` of
-    `x?a=b@c` as part of the qualifier. A: `malformed`, and the writer encodes it as `%40`, which the Package
-    URL standard already requires; breaks all four. B: keep the identity reading, so `x@1@2` is version
-    `1@2` and `x?a=b@c/d` has a subpath and no version.
-12. **`describe()` on a locator with qualifiers.** For `ref:pkg:npm/x@1?a=b` it returns version `1?a=b`, which
-    `name()` refuses as `out-of-format`, so the round trip Plan-009 promises fails. No vector covers it.
-    A: `describe()` returns null whenever `name()` would refuse a piece, as it already does for an empty
-    piece. B: keep it and document it. Both are cheap only while 1.7.0 is unreleased.
-
 ## Related
 
 - [purl-spec](https://github.com/package-url/purl-spec), MIT, read at commit `70765e8`; ECMA-427.
 - `docs/reference/implementation-differences.md`
-- `project/plans/009-name-and-describe.md`, first open question
+- Plan-009 (`name()` and `describe()`), first open question
 - `project/adr/0002-the-swhid-core-form-is-validated-in-house.md`
