@@ -1,0 +1,21 @@
+---
+"@entelekheia/ref-id": minor
+---
+
+The specification now decides when a `pkg` locator is valid and how its `canonical` is spelled, so the TypeScript, Rust, Swift and Python packages give the same answer. Before, each asked a different Package URL library, and an identifier accepted in one language could be refused in another. `packageurl-js`, the `packageurl` crate and `packageurl-python` leave the dependencies. The specification moves to `specVersion` 1.8.0, with the new `packageUrl` key.
+
+**Some identifiers that were accepted, in every language or in some, are now `malformed` at `locator`.** Look for these shapes in stored identifiers:
+
+- an empty version: `npm/x@`, `npm/x@/a`;
+- a second raw `@` in the version, or a raw `@` in the qualifiers of an unversioned package: `npm/x@1@2`, `npm/x?a=b@c`. Write it as `%40`;
+- an empty name, or a name that opens on a raw `@`: `npm/x/`, `npm/acme/@1`, `npm/@x@1.0.0`;
+- a type that holds a character outside letters, digits, `.` and `-`, that does not open on a letter, or that follows a space: `n_m/x@1`, `n+m/x@1`;
+- a percent-escape that does not decode to UTF-8 before the subpath: `npm/a@1%zz`, `npm/a@1%C3`. In a subpath a `%` stays plain text;
+- an encoded `/` in a namespace segment: `generic/a%2Fb/c@1`;
+- a segment that is exactly `.` or `..`, in the namespace, the name or the subpath: `npm/a/%2E%2E/x`, `npm/x@1/../b`;
+- a qualifier with no `=`, with a key that is not letters, digits, `.`, `-` and `_` after a first letter, or repeated: `npm/x@1?a`, `npm/x@1?a=1&a=2`;
+- in TypeScript, a lone surrogate in the namespace, the name, the version or a qualifier value.
+
+Other identifiers go the other way and are now `ok` in every language, because the rules of a single registry are no longer checked: `maven/x@1.0.0`, `cargo/a/x@1.0.0`, `npm/x@1/a//b`.
+
+The `canonical` field changes for some locators: npm keeps its case (`pkg:npm/%40AcMe/X@2.0.0`), a `+` is written `%2B`, and the lowercase rules cover `bitbucket`, `composer`, `github`, `hex`, `huggingface` (version), `pypi` and `qpkg` (namespace). Comparison reads the identifier as written, so no two identifiers that both stay `ok` compare differently.

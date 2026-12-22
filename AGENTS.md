@@ -14,7 +14,7 @@ is expected and is checked against the same vectors, never against this code.
 | `packages/ref-id/` | `@entelekheia/ref-id` — the TypeScript reference: parse, serialise, build, digest, envelope validation. Its tests are the vectors. **Two builds of one source**, picked by `exports`: the default reads `spec/ref-id.json` from disk, the `browser` condition serves a build whose specification is a constant `scripts/gen-spec.mjs` compiled in. |
 | `Package.swift`, `Sources/RefId/` | The Swift port (`RefId`), at the root because SwiftPM resolves a git dependency's manifest only there. `Sources/RefId/Resources/` holds a byte-identical copy of `spec/` (the runner proves it). Gate: `swift run ref-id-conformance` — an executable, because Command Line Tools ship neither XCTest nor the Swift Testing macros. |
 | `python/` | The Python port (`ref-id` on PyPI, `ref_id` on import), `uv`-managed, `src/` layout. Embeds `python/src/ref_id/spec/`, a byte-identical copy the `spec-bytes` gate holds; version synced by `scripts/sync-versions.sh`. Gate: `uv run pytest`, `mypy --strict`, `ruff`; the `python-conformance` gate runs the suite at commit. |
-| `Cargo.toml`, `crates/ref-id/` | The Rust port (`ref-id` crate, `ref_id` library) under a root Cargo workspace. Embeds `crates/ref-id/spec/`, a byte-identical copy of the root spec held by a test, so the crate packages on its own. Version synced from the npm package by `scripts/sync-versions.sh`. Gate: `cargo test --workspace`. Delegates the purl to the `packageurl` crate. |
+| `Cargo.toml`, `crates/ref-id/` | The Rust port (`ref-id` crate, `ref_id` library) under a root Cargo workspace. Embeds `crates/ref-id/spec/`, a byte-identical copy of the root spec held by a test, so the crate packages on its own. Version synced from the npm package by `scripts/sync-versions.sh`. Gate: `cargo test --workspace`. |
 | `spec/conformance/` | The grammar-level runner for the `pcre2` dialect, in Perl — the one dialect no implementation proves (`npm run test:grammar`). |
 | `.vibe-ops/` | **The specification's own commit gates**: its seal, the `relate` reductions against the `comparison` group, the `openRPC` document, the purity of the `name()` and `describe()` modules, the byte-identity of the ports' copies, the Python suite, and every generated surface file. Plain-module gates composed by `vibeops.config.ts`, run by `vibe-ops check` from `.githooks/pre-commit` and CI; `npm run test:gates` holds their decoys. `node scripts/seal-spec.mjs` reseals through the seal gate's `fix()`. |
 | `docs/` | Diátaxis: `tutorials/` the first-run lesson, `how-to/` task recipes, `explanation/` the scheme's rationale and the rejected alternatives, `reference/` the API. |
@@ -25,11 +25,12 @@ is expected and is checked against the same vectors, never against this code.
 - **Data first, then code.** A change to the scheme is an edit to `spec/ref-id.json` plus the vectors
   that bind it; the code follows. Code that hardcodes a table, a qualifier key or the expression is a
   defect even when every test passes.
-- **Behaviour stays code.** Order of validation, delegation to owning validators (Package URL, SWHID),
+- **Behaviour stays code.** Order of validation, how a Package URL is read (the steps at `packageUrl`),
   normalisation and degrading to `uncovered` rather than throwing are algorithms. They are bound by
   vectors, not by prose or by a rule language.
-- **Two changes mint a new `specVersion` major:** normalisation or percent-encoding, and separators or
-  shape. A new locator type, qualifier key, refinement key or fragment grammar is an addition.
+- **Two changes mint a new `specVersion` major:** normalisation or percent-encoding of the identifier itself,
+  which is what comparison reads, and separators or shape. The informational `canonical` of a parse result is
+  outside that: respelling it is a minor. A new locator type, qualifier key, refinement key or fragment grammar is an addition.
   **Retiring a type is an addition too**, which is counter-intuitive and load-bearing: an identifier
   written against the departed type keeps parsing, keeps its parts and stays comparable, because an
   unregistered type degrades to `uncovered`. That is what makes the registry editable rather than frozen.
@@ -57,17 +58,16 @@ is expected and is checked against the same vectors, never against this code.
   `.github/workflows/release.yml` through npm trusted publishing: a push to `main` opens the "Version
   Packages" pull request, and merging it publishes the npm package, the crate (crates.io trusted
   publishing) and the `v<version>` tag Swift Package Manager resolves. No publishing token exists anywhere.
-- Every delegated validation goes to the library that owns the format. Two exceptions are declared: the SWHID
-  core form (ADR-0002, no maintained validator on npm) and, in the Swift port only, the Package URL core grammar
-  (no maintained Swift library). **The purl exemption in the differential is per implementation**: the browser
-  build resolves the same `packageurl-js` the Node build does, so a purl disagreement between those two is a
-  defect. Where the four purl validators differ is measured in `docs/reference/implementation-differences.md` —
-  a new edge goes there. A locator's validity is the format's, so the differential compares every field except
-  that verdict. Its naming pass pins each such edge in `scripts/differential-edges.json`; a new one fails.
+- **The specification reads every locator format itself; no library is asked** (`project/adr/0007`, and
+  `project/adr/0002` for the SWHID core form). `packageUrl` states when a `pkg` locator is valid and how its
+  `canonical` is spelled, and the differential compares both like any other field, with no exemption. The pinned
+  purl-spec suite (`npm run test:purl-spec`) shows a drift from the standard: every case that answers differently
+  is listed with its reason in `spec/conformance/purl-spec-deviations.json`, and an unlisted one fails.
 - **Each suite proves its own implementation; only the differential proves they agree with each other.**
   `npm run test:differential` runs **five implementations** — the Node build, the browser build, Rust,
   Swift and Python — over every input the specification names, drawn from the
-  vector groups themselves, so the corpus grows with the spec, and then over **every ordered pair** of
+  vector groups themselves, so the corpus grows with the spec, over `spec/conformance/package-url-inputs.json`,
+  the purl-spec suite and generated locators, and then over **every ordered pair** of
   that corpus for `covers`, `samePackage`, `sameIdentifier`, `relate` and `verdict`; it fails on the first
   disagreement. The pair pass exists because parse agreeing everywhere did not make comparison agree: two
   divergences no vector named were found only by building pairs. The

@@ -18,7 +18,7 @@ trigger: always_on
 - **Never drop a qualifier key you do not recognise when re-serialising.** Carry it through byte for byte;
   the roundtrip vectors cover exactly this.
 - **Never add a dependency with a native runtime.** The package must stay portable by port, not by
-  binding. The runtime surface is `packageurl-js`, `@noble/hashes`, and Node's `crypto` — the last of
+  binding. The runtime surface is `@noble/hashes` and Node's `crypto` — the last of
   which the browser build does not have, which is why the second one is there.
 - **Never let a Node builtin into the browser build's module graph.** A module the browser entry reaches,
   directly or through any other module, may not import one — `spec.node.ts` and `hash.node.ts` exist so
