@@ -706,7 +706,7 @@ name is percent-encoded, and `name()` never encodes on the caller's behalf. A fi
 `name()` checks the form of an `ecosystem`, never a list: `xpto` is admitted. It does not adjust what it is given
 either, so `NPM` is refused, not lowercased.
 
-Only `name()` applies this rule. `parse()` and `build()` receive a locator already joined, and accept
+`parse()` and `build()` do not apply this rule. They receive a locator already joined, and accept
 `ref:pkg:github/acme/x@release/1.0` as version `release` with the subpath `1.0`.
 
 **`describe(id)`** reads an identifier back into those facts, or returns null when it is not a well-formed
@@ -714,6 +714,10 @@ Only `name()` applies this rule. `parse()` and `build()` receive a locator alrea
 version is split at the first `@` that is not at index 0 and not after a `/`. For a `folder` identifier the whole
 locator is the name: `describe()` never splits it into a name and a subpath, so `name()` followed by
 `describe()` gives back `handbook/docs/guide.md` as the folder's name, not `handbook` plus a subpath.
+
+`describe()` also returns null when `name()` would refuse one of the pieces: `ref:pkg:npm/x@1?a=b` parses, but its
+version would be `1?a=b`, which holds a raw `?`. So whatever `describe()` returns, `name()` composes back into the
+same locator.
 
 ```ts
 import { build, describe, name } from "@entelekheia/ref-id"

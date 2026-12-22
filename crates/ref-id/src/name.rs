@@ -11,7 +11,7 @@ use crate::parse::parse;
 use crate::relations::version_tail;
 use crate::spec::{load_spec, Spec};
 use crate::types::{
-    BuildParts, Description, FolderDescription, FolderFacts, NameInput, NameResult, Named, PackageDescription, PackageFacts, QualifierValue, Refusal,
+    BuildParts, Description, FolderDescription, FolderFacts, NameInput, NameResult, NameUse, Named, PackageDescription, PackageFacts, QualifierValue, Refusal,
 };
 use serde_json::Value;
 
@@ -140,8 +140,27 @@ fn nonempty(s: &str) -> Option<String> {
     }
 }
 
+/// The input a `describe()` result stands for (`naming.describe.roundtrip`): each flag on exactly when its
+/// datum is present.
+fn stands_for(described: &Description) -> NameInput {
+    let package = described.package.as_ref();
+    let folder = described.folder.as_ref();
+    NameInput {
+        r#use: NameUse {
+            r#type: described.r#type.clone(),
+            version: package.is_some_and(|p| p.version.is_some()),
+            subpath: described.subpath.is_some(),
+            origin: folder.is_some_and(|f| f.origin.is_some()),
+        },
+        package: package.map(|p| PackageFacts { ecosystem: p.ecosystem.clone(), name: p.name.clone(), version: p.version.clone(), published: true }),
+        folder: folder.map(|f| FolderFacts { name: f.name.clone(), origin: f.origin.clone() }),
+        subpath: described.subpath.clone(),
+    }
+}
+
 /// Reads an identifier back into the block it was named through, as verbatim substrings; `None` for an
-/// identifier that does not parse `ok` or whose type no block owns, and for any piece that would be empty.
+/// identifier that does not parse `ok` or whose type no block owns, for any piece that would be empty, and
+/// for a result `name()` would refuse, so whatever this returns, `name()` composes back.
 pub fn describe(identifier: &str) -> Option<Description> {
     let spec = load_spec().ok()?;
     let parsed = parse(identifier).ok()?;
@@ -188,5 +207,5 @@ pub fn describe(identifier: &str) -> Option<Description> {
         }
         out.folder = Some(FolderDescription { name: name.to_string(), origin });
     }
-    Some(out)
+    self::name(&stands_for(&out)).is_ok().then_some(out)
 }

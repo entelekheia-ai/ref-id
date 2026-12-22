@@ -44,40 +44,42 @@ function nameInputSchema(): SchemaNode {
   return schema as SchemaNode
 }
 
-/** Checks `value` against `spec.openRPC.components.schemas.NameInput`, walking `type`, `enum`, `required`,
+/** Reads `value` against `spec.openRPC.components.schemas.NameInput`, walking `type`, `enum`, `required`,
  * `properties` and `additionalProperties` at each level: a required member missing, an unknown member, or any
- * member of the wrong type or outside its enum, is a caller error. */
-function assertNameInput(value: unknown): void {
-  const walk = (node: SchemaNode, at: unknown): void => {
+ * member of the wrong type or outside its enum, is a caller error.
+ *
+ * Returns a copy, and reads each declared member once to make it. `name()` composes from the copy alone, so a
+ * getter that changes its answer cannot pass this check with one value and be composed with another. */
+function readNameInput(value: unknown): NameInput {
+  const walk = (node: SchemaNode, at: unknown): unknown => {
     const bad = (): never => {
       throw new TypeError("not a NameInput")
     }
+    let taken = at
     if (node.type === "object") {
       if (!isObject(at)) return bad()
       const properties = node.properties ?? {}
-      for (const key of node.required ?? []) if (!Object.hasOwn(at, key)) bad()
-      for (const key of Object.keys(at)) {
-        if (!Object.hasOwn(properties, key)) {
-          if (node.additionalProperties === false) bad()
-          continue
-        }
-        walk(properties[key]!, at[key])
-      }
+      if (node.additionalProperties === false && Object.keys(at).some((key) => !Object.hasOwn(properties, key))) bad()
+      const copy: Bag = {}
+      for (const [key, member] of Object.entries(properties)) if (Object.hasOwn(at, key)) copy[key] = walk(member, at[key])
+      for (const key of node.required ?? []) if (!Object.hasOwn(copy, key)) bad()
+      taken = copy
     } else if (node.type === "string" || node.type === "boolean") {
       if (typeof at !== node.type) return bad()
     } else {
       throw new SpecIntegrityError(`NameInput schema declares a type this reader does not know: ${String(node.type)}`)
     }
-    if (node.enum !== undefined && !node.enum.includes(at)) bad()
+    if (node.enum !== undefined && !node.enum.includes(taken)) bad()
+    return taken
   }
-  walk(nameInputSchema(), value)
+  return walk(nameInputSchema(), value) as NameInput
 }
 
 /** Composes the parts of an identifier; a refusal is a returned value, never an exception. An argument
  * outside the `NameInput` schema is a caller error: it throws a `TypeError` whose message starts
  * `not a NameInput`. */
 export function name(input: NameInput): NameResult {
-  assertNameInput(input)
+  input = readNameInput(input)
   const spec = loadSpec()
   const naming = spec.naming
   const use = own(input, "use")
@@ -145,8 +147,23 @@ export function name(input: NameInput): NameResult {
   return { parts, observations: naming.observations.map((o) => o.code).filter((code) => applies[code] === true) }
 }
 
-/** Reads the block an identifier was named through back from it, as verbatim substrings; `null` when it
- * was not named through one. */
+/** The input a `describe()` result stands for (`naming.describe.roundtrip`): each flag on exactly when its datum
+ * is present. */
+function standsFor(described: Description): NameInput {
+  const { type, package: pkg, folder, subpath } = described as { type: string; package?: Bag; folder?: Bag; subpath?: string }
+  const use: Bag = { type }
+  if (pkg?.version !== undefined) use.version = true
+  if (subpath !== undefined) use.subpath = true
+  if (folder?.origin !== undefined) use.origin = true
+  const input: Bag = { use }
+  if (pkg !== undefined) input.package = { ...pkg, published: true }
+  if (folder !== undefined) input.folder = folder
+  if (subpath !== undefined) input.subpath = subpath
+  return input as unknown as NameInput
+}
+
+/** Reads the block an identifier was named through back from it, as verbatim substrings; `null` when it was not
+ * named through one, or when `name()` would refuse the result, so whatever this returns, `name()` composes back. */
 export function describe(identifier: string): Description | null {
   const spec = loadSpec()
   const parsed = parse(identifier)
@@ -203,5 +220,5 @@ export function describe(identifier: string): Description | null {
   }
   ;(result as unknown as Bag)[blockKey] = piece
   if (subpath !== undefined) result.subpath = subpath
-  return result
+  return "refusal" in name(standsFor(result)) ? null : result
 }
