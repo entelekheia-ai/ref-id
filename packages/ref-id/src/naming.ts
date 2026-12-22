@@ -107,6 +107,7 @@ export function name(input: NameInput): NameResult {
   // Each field is checked before the pieces are joined: the joined locator no longer says which field a
   // separator came from, so `build()` cannot.
   const composed: Record<string, string | undefined> = {
+    ecosystem: blockKey === "package" ? String(own(chosen, "ecosystem")) : undefined,
     name: String(own(chosen, "name")),
     version: on("version") ? datumOf("version") : undefined,
     subpath: on("subpath") ? datumOf("subpath") : undefined,

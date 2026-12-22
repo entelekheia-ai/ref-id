@@ -698,9 +698,13 @@ name is percent-encoded, and `name()` never encodes on the caller's behalf. A fi
 
 | Field | Refused | Hand over instead |
 |---|---|---|
+| `ecosystem` | anything but a lowercase letter followed by lowercase letters, digits, `.` and `-` | `npm`, `vscode-extension` |
 | `version` | a raw `/`, `@`, `?`, `=`, `&` or `#` | `release%2F1.0`, `x%401.0.0` |
 | `name` | the same, except the `@` opening a scope (`@acme/x`) and the `/` between a namespace and a name; so a leading, trailing or doubled `/`, and an `@x` with no name after the scope, are refused too | `x%401` |
 | `subpath` | a segment that is exactly `.` or `..` | the path from the package's root, as written: a subpath is never decoded, so `%2E%2E` is a file name |
+
+`name()` checks the form of an `ecosystem`, never a list: `xpto` is admitted. It does not adjust what it is given
+either, so `NPM` is refused, not lowercased.
 
 Only `name()` applies this rule. `parse()` and `build()` receive a locator already joined, and accept
 `ref:pkg:github/acme/x@release/1.0` as version `release` with the subpath `1.0`.

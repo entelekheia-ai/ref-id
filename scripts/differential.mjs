@@ -347,7 +347,7 @@ function namingCorpus() {
   }
   const pick = (values) => values[Math.floor(random() * values.length)]
   const absent = Symbol("absent")
-  const ecosystems = ["npm", "pypi", "cargo", "NPM", "", "n/a"]
+  const ecosystems = ["npm", "pypi", "cargo", "vscode-extension", "xpto", "NPM", "npm ", "npm\n", "", "n/a", "npm/@acme", "pkg:npm", "c++", "1npm"]
   const names = ["x", "@scope/x", "%40scope/x", "a/b", "x y", "x@1", "@", "@x", "x=1", "x&1", "x/", "x\n", "%40", "x/@1", "", "é", "x‮b"]
   const versions = [absent, "1.0.0", "1.0.0%2Bb", "", "1/a", "1@2", "v1", "release%2F1.0", "x%401.0.0", "1=2", "1&2", "1?2", "1\n", "1/\u0301a"]
   const folderNames = ["acme-tools", "x", "a/b", "", "..", ".hidden", "a b", "x/@1"]

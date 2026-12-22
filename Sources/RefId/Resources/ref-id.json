@@ -483,10 +483,11 @@
     "locator": "<ecosystem>/<name>, then @<version> when use.version is on, then /<subpath> when use.subpath is on",
     "published": "the caller's assertion that the item ships in the package as released; never verified here, and not carried by the identifier",
     "patterns": {
+     "ecosystem": "^[a-z][a-z0-9.-]*$",
      "name": "^(?:@[^/@?=&#]+/)?[^/@?=&#]+(?:/[^/@?=&#]+)*$",
      "version": "^[^/@?=&#]+$",
      "subpath": "^(?:\\.{0,2}[^./][^/]*|\\.{3}[^/]*)?(?:/(?:\\.{0,2}[^./][^/]*|\\.{3}[^/]*)?)*$",
-     "note": "each field the locator is composed from matches its pattern before the pieces are joined, because the joined locator no longer says which field a separator came from. A separator inside a version or a name is percent-encoded by whoever supplies it, as the Package URL specification requires (release%2F1.0, x%401.0.0). A name keeps two raw separators: the @ opening a scope, and the / between a namespace and a name. A subpath is a path as written, never decoded, so a segment that is exactly . or .. is refused and %2E%2E is a file name. A field that is left off is not checked."
+     "note": "each field the locator is composed from matches its pattern before the pieces are joined, because the joined locator no longer says which field a separator came from. An ecosystem is a Package URL type in its lowercase form; only the form is checked, so an ecosystem nobody registered is admitted, and an uppercase one is refused rather than lowercased. A separator inside a version or a name is percent-encoded by whoever supplies it, as the Package URL specification requires (release%2F1.0, x%401.0.0). A name keeps two raw separators: the @ opening a scope, and the / between a namespace and a name. A subpath is a path as written, never decoded, so a segment that is exactly . or .. is refused and %2E%2E is a file name. A field that is left off is not checked."
     }
    },
    "folder": {
@@ -6763,6 +6764,202 @@
     },
     "expect": {
      "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an uppercase ecosystem is refused, never lowercased",
+    "input": {
+     "package": {
+      "ecosystem": "NPM",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an ecosystem with a trailing space is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm ",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "an empty ecosystem is refused when the name would supply one",
+    "input": {
+     "package": {
+      "ecosystem": "",
+      "name": "npm/x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a namespace inside the ecosystem is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm/@acme",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a scheme inside the ecosystem is refused",
+    "input": {
+     "package": {
+      "ecosystem": "pkg:npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a character outside the type's alphabet is refused",
+    "input": {
+     "package": {
+      "ecosystem": "c++",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a one-word ecosystem is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/x@1.0.0"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a second one-word ecosystem is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "cargo",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "cargo/x@1.0.0"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "an ecosystem with a dash is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "vscode-extension",
+      "name": "acme/x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "vscode-extension/acme/x@1.0.0"
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "an ecosystem nobody registered is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "xpto",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "xpto/x@1.0.0"
+     },
+     "observations": []
     }
    }
   ],

@@ -82,6 +82,7 @@ def name(input_: NameInput, /) -> NameResult:
     # separator came from, so `build()` cannot.
     patterns = entry.get("patterns") or {}
     composed = (
+        ("ecosystem", getattr(facts, "ecosystem", None)),
         ("name", facts.name),
         ("version", data.get("version") if use.version else None),
         ("subpath", data.get("subpath") if use.subpath else None),

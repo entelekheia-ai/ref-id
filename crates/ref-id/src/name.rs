@@ -73,7 +73,12 @@ pub fn name(input: &NameInput) -> NameResult {
     }
 
     let declared_name = package.map(|p| p.name.as_str()).or(folder.map(|f| f.name.as_str()));
-    let composed = [("name", declared_name), ("version", version.filter(|_| choice.version)), ("subpath", subpath.filter(|_| choice.subpath))];
+    let composed = [
+        ("ecosystem", package.map(|p| p.ecosystem.as_str())),
+        ("name", declared_name),
+        ("version", version.filter(|_| choice.version)),
+        ("subpath", subpath.filter(|_| choice.subpath)),
+    ];
     if !composed.iter().all(|(field, value)| fits(spec, chosen, field, *value)) {
         return refuse("out-of-format");
     }
