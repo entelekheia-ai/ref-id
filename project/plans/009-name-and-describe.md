@@ -214,7 +214,7 @@ Every port track is carried out by the repository's `ref-id-port-implementer` ag
 run, briefed with the track's task dossier; every track is reviewed by `ref-id-reviewer` before merge.
 The caller reruns each gate and compares counts with the report.
 
-- [x] **Track 1 — The specification.** Task: [001](../tasks/001-the-specification-for-name-and-describe.md). Add the two `openRPC` methods, the refusal and observation code
+- [x] **Track 1 — The specification.** Task: 001 (closed dossier — `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/001-the-specification-for-name-and-describe.md`). Add the two `openRPC` methods, the refusal and observation code
   tables, the input and result schemas, and the two vector groups (the `describe` group carrying the
   round-trip cases) to `spec/ref-id.json`; settle the open branches of the decision tree and `describe`
   on non-`pkg`/non-folder input with vectors; reseal with `node scripts/seal-spec.mjs`; copy the spec into
@@ -222,15 +222,15 @@ The caller reruns each gate and compares counts with the report.
   because the code names and the check order are judgements this plan owns. Acceptance: the seal,
   `openrpc-valid`, `surface-generated` and spec-bytes gates pass; the port suites are expected red, as
   described in Landing order.
-- [x] **Track 2 — TypeScript reference.** Task: [002](../tasks/002-typescript-reference-name-and-describe.md). `name()` and `describe` in `packages/ref-id/src/`, shared by the
+- [x] **Track 2 — TypeScript reference.** Task: 002 (closed dossier — `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/002-typescript-reference-name-and-describe.md`). `name()` and `describe` in `packages/ref-id/src/`, shared by the
   Node and browser builds, plus the `parse-lines.ts` modes. `ref-id-port-implementer`. Acceptance:
   `npm test`, `npm run test:surface`, `npm run build` (browser graph walk) green.
-- [x] **Track 3 — Rust port.** Task: [003](../tasks/003-rust-port-name-and-describe.md). `crates/ref-id/`, `Result` for the refusal, typed bindings in
+- [x] **Track 3 — Rust port.** Task: 003 (closed dossier — `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/003-rust-port-name-and-describe.md`). `crates/ref-id/`, `Result` for the refusal, typed bindings in
   `crates/ref-id/tests/surface.rs`, `examples/parse_lines.rs` modes. `ref-id-port-implementer`.
   Acceptance: `cargo test --workspace` green.
-- [x] **Track 4 — Python port.** Task: [004](../tasks/004-python-port-name-and-describe.md). `python/src/ref_id/`, `tools/parse_lines.py` modes.
+- [x] **Track 4 — Python port.** Task: 004 (closed dossier — `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/004-python-port-name-and-describe.md`). `python/src/ref_id/`, `tools/parse_lines.py` modes.
   `ref-id-port-implementer`. Acceptance: `uv run pytest`, `mypy --strict`, `ruff` green.
-- [x] **Track 5 — Swift port.** Task: [005](../tasks/005-swift-port-name-and-describe.md). `Sources/RefId/`, the conformance runner and its `--parse` modes.
+- [x] **Track 5 — Swift port.** Task: 005 (closed dossier — `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/005-swift-port-name-and-describe.md`). `Sources/RefId/`, the conformance runner and its `--parse` modes.
   `ref-id-port-implementer`. Acceptance: `swift run ref-id-conformance` green.
 - [x] **Track 6 — Agreement.** New `name()` and `describe` modes in `differential.mjs`, fed by a generated
   facts corpus beyond the vectors; the known purl-validity exemption, today keyed on inputs starting
@@ -239,7 +239,7 @@ The caller reruns each gate and compares counts with the report.
   `verify-hostile-input` skill, since `name()` reads caller input. Main loop. Acceptance: zero
   disagreements outside the declared exemption; any purl edge recorded in
   `docs/reference/implementation-differences.md`.
-- [x] **Track 7 — The `identify` skill.** Task: [006](../tasks/006-the-identify-skill-calls-name.md). First commit: record golden outputs from the unchanged script
+- [x] **Track 7 — The `identify` skill.** Task: 006 (closed dossier — `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/006-the-identify-skill-calls-name.md`). First commit: record golden outputs from the unchanged script
   — `ref`, `variants.private`, `variants.public`, `nameFrom`, `originOmitted` — over the existing fixtures
   plus new package-branch and `--corpus` fixtures, asserted by exact equality. Second commit: `mint`
   calls `name()`, and the deleted functions are those named in Design. `ref-id-port-implementer`
@@ -457,3 +457,11 @@ union of two dataclasses in Python, an enum in Swift.
 - `project/plans/shipped/008-the-python-port.md`
 - `project/adr/0006-location-enters-the-identifier-as-a-hint-never-as-identity.md`
 - `.agents/skills/identify/SKILL.md`
+
+- Task dossiers closed and removed per the task lifecycle (`Planned → In Progress → Done → file removed, git history is the archive`):
+  - `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/001-the-specification-for-name-and-describe.md`
+  - `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/002-typescript-reference-name-and-describe.md`
+  - `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/003-rust-port-name-and-describe.md`
+  - `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/004-python-port-name-and-describe.md`
+  - `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/005-swift-port-name-and-describe.md`
+  - `git show d856f2d9c27a60af0e2f6b95284603edcd119003:project/tasks/006-the-identify-skill-calls-name.md`
