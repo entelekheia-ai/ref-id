@@ -691,16 +691,16 @@ unknown member, `use.type` outside its two values — is a caller error, not a r
 `TypeError`, and the Rust, Python and Swift readers refuse to construct the input.
 
 Each package field is checked before the pieces are joined, against the patterns in `naming.blocks.package.patterns`,
-because a joined locator no longer says which field a separator came from. The rule is the
-[Package URL specification](https://github.com/package-url/purl-spec)'s: a separator inside a component is
-percent-encoded, and `name()` never encodes on the caller's behalf. A field outside its pattern is refused as
+because a joined locator no longer says which field a separator came from. As the
+[Package URL specification](https://github.com/package-url/purl-spec) requires, a separator inside a version or a
+name is percent-encoded, and `name()` never encodes on the caller's behalf. A field outside its pattern is refused as
 `out-of-format`:
 
 | Field | Refused | Hand over instead |
 |---|---|---|
 | `version` | a raw `/`, `@`, `?`, `=`, `&` or `#` | `release%2F1.0`, `x%401.0.0` |
-| `name` | the same, except the `@` opening a scope (`@acme/x`) and the `/` between a namespace and a name | `x%401` |
-| `subpath` | a segment that is `.` or `..`, written raw or as `%2E` | the path from the package's root |
+| `name` | the same, except the `@` opening a scope (`@acme/x`) and the `/` between a namespace and a name; so a leading, trailing or doubled `/`, and an `@x` with no name after the scope, are refused too | `x%401` |
+| `subpath` | a segment that is exactly `.` or `..` | the path from the package's root, as written: a subpath is never decoded, so `%2E%2E` is a file name |
 
 Only `name()` applies this rule. `parse()` and `build()` receive a locator already joined, and accept
 `ref:pkg:github/acme/x@release/1.0` as version `release` with the subpath `1.0`.

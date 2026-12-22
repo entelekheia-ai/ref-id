@@ -31,6 +31,7 @@ parse of the identifier in the first column; `ok` means the implementation accep
 | `ref:pkg:npm/acme/@1` — an empty name after a namespace | ok | malformed | malformed | ok, read as `pkg:npm/acme@1` |
 | `ref:pkg:npm/foo@1.0.0/`, `ref:pkg:npm/x@1/` — a version ending in `/` | ok | malformed | ok | ok |
 | `ref:pkg:npm/x@` — an `@` with no version after it | ok | ok | malformed | ok |
+| `ref:pkg:npm/x@1/a//b`, `ref:pkg:npm/x@1//a`, `ref:pkg:npm/x@1/a/` — an empty segment in the subpath | ok | malformed | ok | ok |
 | `ref:pkg:npm/@x@1.0.0` — a scoped name with nothing after the scope | ok | ok | malformed | malformed |
 | `ref:pkg: npm/x@1` — whitespace before the type | ok | malformed | malformed | ok |
 | `ref:pkg:npm/a@1%zz` — an escape that does not decode, in the version | malformed | ok | ok | ok |

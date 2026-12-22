@@ -188,8 +188,12 @@ Add two modes to this port's line-protocol entry point, beside `--pairs`:
 - Ruling: a name's leading `@` is admitted in any ecosystem, and only when a `/` and a name follow it. —
   `describe()` already exempts it without reading the ecosystem, and `@x` alone opens no scope — cost if
   wrong: `cargo/@scope/x` still reaches `build()`, where the validators disagree on it.
-- Ruling: a subpath segment is refused in its decoded form too (`%2E%2e`), and a field left off is not
-  checked. — purl-spec 5.6.7 states the segment rule on the percent-decoded value.
+- Reviewed: f8584f3..1164d01 (the per-field rule), one `ref-id-reviewer` run.
+- Ruling: a subpath segment is refused only when it is exactly `.` or `..`, and a field left off is not
+  checked. — a first version refused `%2E%2e` too, from purl-spec 5.6.7; the review showed every port reads
+  the subpath as raw text (`%2E` canonicalises to `%252E`), so the encoded form is a literal file name, and
+  a shipped file named that way stopped being nameable — cost if wrong: a consumer that decodes a subpath
+  itself must check the segments after decoding.
 - Ruling: a name with a leading, trailing or doubled `/` is refused. — such a `/` separates no namespace from
   no name, and `acme/` with version `1` gives `acme/@1`, which `describe()` reads as having no version.
 

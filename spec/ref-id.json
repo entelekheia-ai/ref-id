@@ -485,8 +485,8 @@
     "patterns": {
      "name": "^(?:@[^/@?=&#]+/)?[^/@?=&#]+(?:/[^/@?=&#]+)*$",
      "version": "^[^/@?=&#]+$",
-     "subpath": "^(?:(?:\\.|%2[Ee]){0,2}(?:(?:[^./%]|%[^2/]|%2[^Ee/])[^/]*|%2?)|(?:\\.|%2[Ee]){3}[^/]*)?(?:/(?:(?:\\.|%2[Ee]){0,2}(?:(?:[^./%]|%[^2/]|%2[^Ee/])[^/]*|%2?)|(?:\\.|%2[Ee]){3}[^/]*)?)*$",
-     "note": "each field the locator is composed from matches its pattern before the pieces are joined, because the joined locator no longer says which field a separator came from. The rule is the Package URL specification's own: a separator inside a component is percent-encoded by whoever supplies it (release%2F1.0, x%401.0.0), and a subpath segment that decodes to . or .. is refused. A name keeps two raw separators: the @ opening a scope, and the / between a namespace and a name. A field that is left off is not checked."
+     "subpath": "^(?:\\.{0,2}[^./][^/]*|\\.{3}[^/]*)?(?:/(?:\\.{0,2}[^./][^/]*|\\.{3}[^/]*)?)*$",
+     "note": "each field the locator is composed from matches its pattern before the pieces are joined, because the joined locator no longer says which field a separator came from. A separator inside a version or a name is percent-encoded by whoever supplies it, as the Package URL specification requires (release%2F1.0, x%401.0.0). A name keeps two raw separators: the @ opening a scope, and the / between a namespace and a name. A subpath is a path as written, never decoded, so a segment that is exactly . or .. is refused and %2E%2E is a file name. A field that is left off is not checked."
     }
    },
    "folder": {
@@ -6625,7 +6625,7 @@
     }
    },
    {
-    "name": "an encoded parent segment in a package subpath is refused",
+    "name": "an encoded dot in a package subpath is a file name",
     "input": {
      "package": {
       "ecosystem": "npm",
@@ -6641,7 +6641,11 @@
      }
     },
     "expect": {
-     "refusal": "out-of-format"
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/x@1.0.0/a/%2E%2e"
+     },
+     "observations": []
     }
    },
    {
@@ -6661,6 +6665,104 @@
     },
     "expect": {
      "refusal": "subpath-without-version"
+    }
+   },
+   {
+    "name": "a package subpath segment of three dots is accepted",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "subpath": "a/...",
+     "use": {
+      "type": "package",
+      "version": true,
+      "subpath": true
+     }
+    },
+    "expect": {
+     "parts": {
+      "type": "pkg",
+      "locator": "npm/x@1.0.0/a/..."
+     },
+     "observations": []
+    }
+   },
+   {
+    "name": "a package subpath ending in a parent segment is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "subpath": "a/..",
+     "use": {
+      "type": "package",
+      "version": true,
+      "subpath": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a name opening on a slash is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "/acme/x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a doubled slash in a name is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "a//b",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
+    }
+   },
+   {
+    "name": "a second scope in a name is refused",
+    "input": {
+     "package": {
+      "ecosystem": "npm",
+      "name": "@a/@b/x",
+      "published": true,
+      "version": "1.0.0"
+     },
+     "use": {
+      "type": "package",
+      "version": true
+     }
+    },
+    "expect": {
+     "refusal": "out-of-format"
     }
    }
   ],

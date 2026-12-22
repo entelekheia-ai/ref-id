@@ -399,7 +399,8 @@ disjoint files, and Tracks 1–5 merge together. Track 6 depends on 2–5; Track
 - **A separator inside `ecosystem` (Track 1).** The per-field rule covers `name`, `version` and `subpath`.
   `ecosystem: "npm/@acme"` with `name: "x"` still gives the identifier of `ecosystem: "npm"` with
   `name: "@acme/x"`. purl-spec 5.6.2 admits only ASCII letters, digits, `.` and `-` in a type, starting with
-  a letter. Options: (a) add a fourth pattern for `ecosystem`; (b) leave it. Recommended: (a).
+  a letter. An empty `ecosystem` with `name: "npm/x"` passes as well (`/npm/x@1`), and `describe()` answers
+  null for it. Options: (a) add a fourth pattern for `ecosystem`; (b) leave it. Recommended: (a).
 - **Idiomatic shape per port.** How each language spells the result: a TypeScript discriminated union,
   a Rust `Result<Named, Refusal>` behind a type alias, a Python dataclass or tagged union, a Swift enum.
   Track 1 proposes it with the schemas; each port track confirms it against its gate.
