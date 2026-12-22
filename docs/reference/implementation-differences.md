@@ -44,6 +44,8 @@ parse of the identifier in the first column; `ok` means the implementation accep
 | `ref:pkg:npm/%zz/a@1` — the same in the namespace | malformed | ok | ok | ok |
 | `ref:pkg:npm/a@1?x=%zz` — the same in a qualifier value | malformed | ok | ok | ok |
 | `ref:pkg:npm/a@1%C3` — a truncated UTF-8 sequence | malformed | malformed | ok | ok |
+| `ref:pkg:github/@a/x`, `ref:pkg:golang/@a/x`, `ref:pkg:npm/@a/b/x` — a raw `@` opening the namespace, with no version; an npm scope of one segment (`npm/@a/x`) is accepted by all four | ok | ok | ok | malformed |
+| `ref:pkg:pypi/@a/x`, `ref:pkg:cargo/@a/x` — the same, on a type whose library may refuse a namespace | ok | malformed | ok | malformed |
 | `ref:pkg:npm/x@1?a` — a qualifier with no `=` | ok | ok | malformed | malformed |
 | a lone UTF-16 surrogate in the namespace, name, version or a qualifier value | ok, `canonical` spells it `%EF%BF%BD` | a string cannot hold one | a string cannot hold one | malformed |
 
@@ -67,6 +69,7 @@ delegated Package URL — can still differ.
 | `ref:pkg:npm/x@1&2` | `pkg:npm/x@1%262` | `pkg:npm/x@1&2` | `pkg:npm/x@1%262` | `pkg:npm/x@1%262` |
 | `ref:pkg:npm/x@1+2` | `pkg:npm/x@1+2` | `pkg:npm/x@1%2B2` | `pkg:npm/x@1+2` | `pkg:npm/x@1%2B2` |
 | `ref:pkg:npm/a@1?x=%zz` | malformed | `pkg:npm/a@1?x=%25zz` | `pkg:npm/a@1?x=%zz` | `pkg:npm/a@1?x=%25zz` |
+| `ref:pkg:github/b/@a/x` | `pkg:github/b/%40a/x` | `pkg:github/b/%40a/x` | `pkg:github/b/%40a/x` | `pkg:github/b@a/x` |
 | `ref:pkg:npm/a@1%C3` | malformed | malformed | `pkg:npm/a@1%25C3` | `pkg:npm/a@1%EF%BF%BD` |
 
 The specification does not yet fix the canonical spelling per Package URL type, so no implementation is

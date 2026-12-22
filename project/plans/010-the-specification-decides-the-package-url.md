@@ -241,8 +241,9 @@ the branch merges only with all four green. Track 6 depends on 2–5, and Track 
   `swift run ref-id-conformance` report zero failures with the new vectors executed.
 - `npm run test:differential` reports zero disagreements, and neither `scripts/differential.mjs` nor
   `compare.mjs` contains a condition on `pkg` locators.
-- The differential runs the committed corpus and the generated locators, and a decoy that changes one rule in
-  one implementation makes it fail.
+- The differential runs the committed corpus and the generated locators. It has no count of known edges: any
+  Package URL disagreement fails it. Two decoys prove it: one implementation that changes one rule, and one
+  that refuses every `pypi` locator, which today only raises the count from 32 to 41 and stays green.
 - Every deviation from the purl-spec suite is listed, and an unlisted one fails the check.
 - Every identifier in the *Validity* and *The canonical form* tables of
   `docs/reference/implementation-differences.md`, as they stood on 2026-12-22, is a vector.
@@ -312,7 +313,9 @@ Each question lists what changes for an identifier already stored. The recommend
    canonical form today is `pkg:npm/a/../x@1` in all four, a path that climbs a directory). A: `malformed`,
    and write `%40x` for a name that starts with `@`. This also settles the nested
    `by=ref:pkg:npm/@ac%23me/profiles@0.1.0`, whose decoded locator is `npm/@ac`. B: accept each with one
-   declared reading.
+   declared reading. Under both, a raw `@` opening a **namespace** segment stays `ok` for every type
+   (`github/@a/x`, `github/b/@a/x`): the scheme's cut already gives that `@` to the namespace. Only Python
+   changes; today it refuses the first and reads the second as version `a/x`.
 6. **Empty pieces.** A: refuse only the empty version (`x@`), and drop the others (`x@1/`, `x@1/a//b`,
    `x@1?`), which breaks nothing. Today `x@` has three readings: `describe()` gives null, `relate` calls its
    version different from that of `x`, and `canonical` is `pkg:npm/x`. B: accept and drop every one,
