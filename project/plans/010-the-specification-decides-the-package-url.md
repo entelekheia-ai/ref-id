@@ -206,7 +206,8 @@ The changeset lists them.
 ## Tracks
 
 - [ ] **Track 1 — The specification.** The `packageUrl` key, the definition of `canonical`, the vectors
-  (every point listed in the rule, every shape under *What breaks*, both removed `describe` vectors, `name`
+  (every point listed in the rule, every shape under *What breaks*, which
+  includes `x?a=b@c`, `x@1@2` and a refused subpath, held only by the differential until then, both removed `describe` vectors, `name`
   vectors), the `version.mints` wording, the version bump, the reseal, the embedded copies and ADR-0007 as answer 1 requires. Main loop. Acceptance: `spec-sealed`,
   `openrpc-valid` and `surface-generated` pass. Dossier: 007.
 - [ ] **Track 2 — TypeScript.** Both builds. `ref-id-port-implementer`. Acceptance: `npm test`,
@@ -220,7 +221,8 @@ The changeset lists them.
 - [ ] **Track 6 — Agreement.** Commit the measured inputs as a corpus the differential reads beside the
   vectors, and extend it with generated locators. Commit the purl-spec suite, pinned and with its MIT
   licence, as a check whose expected deviations are listed one by one; it replaces what the libraries
-  tracked upstream. Remove the exemptions and run the `verify-hostile-input` skill. Main loop. Acceptance: zero
+  tracked upstream. Remove the exemptions, delete the fixed list of edges that
+  Plan-009's closing work adds in `scripts/differential-edges.json`, and run the `verify-hostile-input` skill. Main loop. Acceptance: zero
   disagreements with no Package URL exemption left. Dossier: 012.
 - [ ] **Track 7 — Docs and release.** `docs/reference/implementation-differences.md`,
   `docs/reference/the-ref-scheme.md`, the package READMEs, `AGENTS.md`,
