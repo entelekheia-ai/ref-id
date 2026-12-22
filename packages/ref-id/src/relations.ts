@@ -6,6 +6,7 @@
 // partial identifier stands for a whole family of complete ones. Neither is equality, and neither can be
 // expressed by relaxing it, because they disagree with each other on direction.
 
+import { versionCut } from "./cut.ts"
 import { parse } from "./parse.ts"
 import { loadSpec, status, type RefIdSpec } from "./spec.ts"
 import type { Pair, ParseResult, QualifierRelation, RelateResult, Relation, VerdictContent, VerdictIdentity, VerdictResult } from "./types.ts"
@@ -29,13 +30,11 @@ import type { Pair, ParseResult, QualifierRelation, RelateResult, Relation, Verd
  */
 function split(spec: RefIdSpec, type: string, locator: string): { stem: string; version?: string } {
   if (!(Object.hasOwn(spec.dispatch, type) ? spec.dispatch[type] : undefined)?.versionTail) return { stem: locator }
-  for (let index = 1; index < locator.length; index += 1) {
-    if (locator[index] !== "@" || locator[index - 1] === "/") continue
-    const slash = locator.indexOf("/", index)
-    if (slash < 0) return { stem: locator.slice(0, index), version: locator.slice(index + 1) }
-    return { stem: locator.slice(0, index) + locator.slice(slash), version: locator.slice(index + 1, slash) }
-  }
-  return { stem: locator }
+  const cut = versionCut(locator)
+  if (!cut) return { stem: locator }
+  const { at, slash } = cut
+  if (slash < 0) return { stem: locator.slice(0, at), version: locator.slice(at + 1) }
+  return { stem: locator.slice(0, at) + locator.slice(slash), version: locator.slice(at + 1, slash) }
 }
 
 /**
