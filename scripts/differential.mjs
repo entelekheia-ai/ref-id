@@ -422,7 +422,7 @@ function generatedLocators() {
   const registered = Object.keys(spec.packageUrl.types)
   const types = [...registered, ...registered.map((type) => type.toUpperCase()), "npm", "cargo", "n", "/npm", "1npm", "n_m", "n.m-1", ""]
   const pieces = ["a", "B", "é", "É", "İ", "ß", "@", "@s", "a@", "%40", "%2F", "%2f", "%2E%2E", "..", ".", "...", "%", "%z", "%4", "%25", "%2541", "%C3", "%C3%A9",
-    "%C0%AF", "%ED%A0%80", "%00", "\0", "\t", "\u202e", "\u0301", "\u{1f600}", "-", "_", "-_.", "__a", "+", " ", ":", "=", "&", "?", "~", "", "x", "X.y", "1.0"]
+    "%C0%AF", "%ED%A0%80", "%00", "%26", "%3D", "%3F", "\0", "\u3164", "\t", "\u202e", "\u0301", "\u{1f600}", "-", "_", "-_.", "__a", "+", " ", ":", "=", "&", "?", "~", "", "x", "X.y", "1.0"]
   const separators = ["/", "/", "/", "@", "@", "?", "&", "=", "//", ""]
   const out = []
   for (let i = 0; i < 6000; i += 1) {

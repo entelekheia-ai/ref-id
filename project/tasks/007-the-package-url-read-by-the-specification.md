@@ -68,9 +68,9 @@ Existing tests that pin what a library answered are updated to the rule, each na
 ## Implementation order
 
 - [x] Track 1 — the specification, its vectors, the seal, the embedded copies (main loop)
-- [ ] Item 3 — Python, committed together with the specification
-- [ ] Items 1, 2, 4
-- [ ] Manifests: the three libraries leave (main loop)
+- [x] Item 3 — Python, committed together with the specification
+- [x] Items 1, 2, 4
+- [x] Manifests: the three libraries leave (main loop)
 
 ## Surprises & Discoveries
 
@@ -80,6 +80,11 @@ Existing tests that pin what a library answered are updated to the rule, each na
   it — cost if wrong: a consumer matching the exact string sees it change.
 - Ruling: question 13 was answered B; `packageUrl.neverRaw` names the characters by range, zero-width joiner
   included — a category differs per runtime — cost if wrong: one range and its vectors.
+- Reviewed: aa08d62..f06a261 and 24798f0. Seven findings accepted and fixed.
+- Observation: a port that split the qualifiers after decoding passed every gate.
+  Evidence: no vector and no generated locator held `%26`; both do now.
+- Deferred minor: an unreadable `packageUrl.neverRaw` is refused loudly in Rust alone; the sealed
+  specification makes it unreachable.
 
 ## Closure
 

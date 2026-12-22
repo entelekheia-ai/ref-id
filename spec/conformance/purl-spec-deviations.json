@@ -42,8 +42,6 @@
    "maven-015": "pkg:maven/org.apache.xmlgraphics/batik-anim@1.9.1?repository_url=https:&type=war#repo.spring.io/release",
    "maven-059": "pkg:maven/groovy/groovy@1.0?repository_url=https:#maven.google.com",
    "maven-060": "pkg:maven/groovy/groovy@1.0?repository_url=https:#maven.google.com",
-   "mlflow-001": "pkg:mlflow/CreditFraud@3?repository_url=https:#adb-5245952564735461.0.azuredatabricks.net/api/2.0/mlflow",
-   "mlflow-002": "pkg:mlflow/CreditFraud@3?repository_url=https:#adb-5245952564735461.0.azuredatabricks.net/api/2.0/mlflow",
    "mlflow-003": "pkg:mlflow/creditfraud@3?repository_url=https:#adb-5245952564735461.0.azuredatabricks.net/api/2.0/mlflow",
    "mlflow-005": "pkg:mlflow/CreditFraud@3?repository_url=https:#westus2.api.azureml.ms/mlflow/v1.0/subscriptions/a50f2011-fab8-4164-af23-c62881ef8c95/resourceGroups/TestResourceGroup/providers/Microsoft.MachineLearningServices/workspaces/TestWorkspace",
    "mlflow-006": "pkg:mlflow/CreditFraud@3?repository_url=https:#westus2.api.azureml.ms/mlflow/v1.0/subscriptions/a50f2011-fab8-4164-af23-c62881ef8c95/resourceGroups/TestResourceGroup/providers/Microsoft.MachineLearningServices/workspaces/TestWorkspace",
@@ -109,7 +107,7 @@
   }
  },
  "second-raw-at": {
-  "reason": "The version holds two raw @, which two readers cut in two places.",
+  "reason": "The locator holds two raw @, which two readers cut in two places.",
   "cases": {
    "brew-020": "malformed"
   }
@@ -121,6 +119,13 @@
    "git-004": "pkg:git/codeberg.org/forgejo%2Fforgejo@a72d2c07cfca03b55371089de6aa230d8c951fa0",
    "git-005": "pkg:git/codeberg.org/forgejo/forgejo@a72d2c07cfca03b55371089de6aa230d8c951fa0#options/locale_readme.md",
    "git-007": "pkg:git/codeberg.org/forgejo%2Fforgejo@a72d2c07cfca03b55371089de6aa230d8c951fa0#options/locale_readme.md"
+  }
+ },
+ "raw-slash-in-a-qualifier-and-case-kept": {
+  "reason": "Both reasons: a raw / in a qualifier value opens the subpath, and packageUrl.types has no row for the type, so its case is kept.",
+  "cases": {
+   "mlflow-001": "pkg:mlflow/CreditFraud@3?repository_url=https:#adb-5245952564735461.0.azuredatabricks.net/api/2.0/mlflow",
+   "mlflow-002": "pkg:mlflow/CreditFraud@3?repository_url=https:#adb-5245952564735461.0.azuredatabricks.net/api/2.0/mlflow"
   }
  }
 }

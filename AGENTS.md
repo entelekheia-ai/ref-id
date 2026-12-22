@@ -68,7 +68,7 @@ is expected and is checked against the same vectors, never against this code.
   Swift and Python — over every input the specification names, drawn from the
   vector groups themselves, so the corpus grows with the spec, over `spec/conformance/package-url-inputs.json`,
   the purl-spec suite and generated locators, and then over **every ordered pair** of
-  that corpus for `covers`, `samePackage`, `sameIdentifier`, `relate` and `verdict`; it fails on the first
+  the vectors' inputs for `covers`, `samePackage`, `sameIdentifier`, `relate` and `verdict`; it fails on the first
   disagreement. The pair pass exists because parse agreeing everywhere did not make comparison agree: two
   divergences no vector named were found only by building pairs. The
   browser build is a row there rather than a suite of its own, because the failure it can reintroduce is
@@ -132,8 +132,7 @@ implementation before a change to how they read input merges. Closing a task is 
 
 1. **Notice drift.** Whenever you `ls` the root, compare disk against the tables above.
 2. **Triggers:** a package appears under `packages/` (a port, a CLI); `spec/` gains a second file; a
-   locator type or qualifier key is added; a rule or skill lands under `.agents/`; the SWHID exception
-   gains a library and stops being an exception.
+   locator type or qualifier key is added; a rule or skill lands under `.agents/`.
 3. **Update in place** — one line per entry, pointing at the source of truth.
 4. **Fold it into the current task** and mention the edit.
 

@@ -264,7 +264,7 @@ A locator is malformed when:
 | The locator has | Example |
 |---|---|
 | an `@` with nothing after it | `npm/x@`, `npm/x@/a` |
-| a second raw `@` in the version, or a raw `@` in the qualifiers of an unversioned package | `npm/x@1@2`, `npm/x?a=b@c` |
+| a second raw `@` in the version, or a raw `@` in the qualifiers of an unversioned package, unless it follows a `/` | `npm/x@1@2`, `npm/x?a=b@c` |
 | no name, or a name that opens on a raw `@` | `npm`, `npm/x/`, `npm/acme/@1`, `npm/@x@1.0.0` |
 | a type outside `packageUrl.type` | `1npm/x`, `n_m/x`, a space before the type |
 | a raw control character, or one that shows nothing or reorders the text around it (`packageUrl.neverRaw`), wherever it sits | a tab, U+202E, a zero-width space |
@@ -288,7 +288,7 @@ percent-encoded as UTF-8, in uppercase.
 identifiers. Store the identifier as written.
 
 **A character that can disguise a name has to be written encoded.** Raw, U+202E reverses the text after it, and can
-make one name look like another on a screen. `npm/a%E2%80%AEb` is `ok`, and what a reader sees is the escape. In the
+make one name look like another on a screen; U+3164 shows as a blank. `npm/a%E2%80%AEb` is `ok`, and what a reader sees is the escape. In the
 subpath, which is raw text, such a character has no spelling, so a file whose name holds one cannot be named there. A
 space, an accented letter or an emoji is accepted raw, and so is a combining mark or a variation selector.
 
@@ -855,16 +855,16 @@ methods.
 Eight classes. Each fixes a different property, and a port is checked against all eight rather than
 against any implementation's source.
 
-| Class | Vectors | Fixes |
-|---|---|---|
-| `parse` | 129 | what each input decomposes to — status, version and whether it was written explicitly, type, the reported locator, the string delegated to its validator for a dispatched type, the decoded nested identifier of any qualifier carrying one, qualifiers in order, fragment path and refinements, and, on failure, the failing part |
-| `canonical` | 13 | that the canonical form of an identifier sorts its qualifiers and its refinements by key, writes a nested qualifier value in its own canonical form, and omits the version slot when it holds the default |
-| `roundtrip` | 23 | that re-serialising a parsed identifier returns the original bytes, encoding intact — for an `uncovered` and an `unsupported` identifier as much as for an `ok` one |
-| `build` | 15 | that assembling parts yields the canonical string, including that location never enters identity and that the builder applies the nested-value encoding — and that a locator carrying a reserved character, a fragment carrying the separator, or a nested identifier passed as a plain string is refused, naming the failing part |
-| `digest` | 7 | the sequence digest: order significant, no deduplication, the empty sequence, a member carrying the join character refused |
-| `envelope` | 12 | the admissibility invariant — recompute, self-reference, a `malformed` or `unsupported` requested identifier refused while an `uncovered` one is admissible |
-| `comparison` | 44 | `covers`, `samePackage` and `sameIdentifier` on parsed pairs, including the descent into a nested qualifier value and the vectors ADR-0005's `by=` behaviour binds |
-| `relate` | 19 | the full per-dimension `relate` result for a pair, including a nested qualifier's own `relate` result, checked to reduce to the same `covers`/`coveredBy`/`samePackage` the `comparison` group expects for the same pair |
+| Class | Fixes |
+|---|---|
+| `parse` | what each input decomposes to — status, version and whether it was written explicitly, type, the reported locator, the string delegated to its validator for a dispatched type, the decoded nested identifier of any qualifier carrying one, qualifiers in order, fragment path and refinements, and, on failure, the failing part |
+| `canonical` | that the canonical form of an identifier sorts its qualifiers and its refinements by key, writes a nested qualifier value in its own canonical form, and omits the version slot when it holds the default |
+| `roundtrip` | that re-serialising a parsed identifier returns the original bytes, encoding intact — for an `uncovered` and an `unsupported` identifier as much as for an `ok` one |
+| `build` | that assembling parts yields the canonical string, including that location never enters identity and that the builder applies the nested-value encoding — and that a locator carrying a reserved character, a fragment carrying the separator, or a nested identifier passed as a plain string is refused, naming the failing part |
+| `digest` | the sequence digest: order significant, no deduplication, the empty sequence, a member carrying the join character refused |
+| `envelope` | the admissibility invariant — recompute, self-reference, a `malformed` or `unsupported` requested identifier refused while an `uncovered` one is admissible |
+| `comparison` | `covers`, `samePackage` and `sameIdentifier` on parsed pairs, including the descent into a nested qualifier value and the vectors ADR-0005's `by=` behaviour binds |
+| `relate` | the full per-dimension `relate` result for a pair, including a nested qualifier's own `relate` result, checked to reduce to the same `covers`/`coveredBy`/`samePackage` the `comparison` group expects for the same pair |
 
 At minimum the set covers:
 

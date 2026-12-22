@@ -189,8 +189,8 @@ The changeset lists them.
 - **`version.mints`** and the matching line of `AGENTS.md` say that normalisation or percent-encoding
   mints a major, without saying of what. Both are reworded to name the identifier, never the `canonical`
   field; otherwise a minor contradicts the written rule.
-- **An older package given the newer file** checks only the major, so it ignores `packageUrl` silently.
-  The changeset says so.
+- **The embedded file.** Parsing reads the specification a package ships, in every release, so a newer file
+  never reaches an older reader.
 - **The delegation rule.** `pkg` is the only type whose validator is delegated, so after answer 1
   nothing is delegated for a locator. ADR-0007 replaces the rule instead of adding a second exception to ADR-0002.
 
@@ -209,26 +209,26 @@ The changeset lists them.
 
 ## Tracks
 
-- [ ] **Track 1 — The specification.** The `packageUrl` key, the definition of `canonical`, the vectors
+- [x] **Track 1 — The specification.** The `packageUrl` key, the definition of `canonical`, the vectors
   (every point listed in the rule, every shape under *What breaks*, which
   includes `x?a=b@c`, `x@1@2` and a refused subpath, held only by the differential until then, both removed `describe` vectors, `name`
   vectors), the `version.mints` wording, the version bump, the reseal, the embedded copies and ADR-0007 as answer 1 requires. Main loop. Acceptance: `spec-sealed`,
-  `openrpc-valid` and `surface-generated` pass. Dossier: 007.
-- [ ] **Track 2 — TypeScript.** Both builds. `ref-id-port-implementer`. Acceptance: `npm test`,
-  `npm run build` and `npm run test:surface` green. Dossier: 008.
-- [ ] **Track 3 — Rust.** `ref-id-port-implementer`. Acceptance: `cargo test --workspace` green.
-  Dossier: 009.
-- [ ] **Track 4 — Python.** `ref-id-port-implementer`. Acceptance: `uv run pytest`, `mypy --strict` and
-  `ruff` green. Dossier: 010.
-- [ ] **Track 5 — Swift.** `ref-id-port-implementer`. Acceptance: `swift run ref-id-conformance` green.
-  Dossier: 011.
-- [ ] **Track 6 — Agreement.** Commit the measured inputs as a corpus the differential reads beside the
+  `openrpc-valid` and `surface-generated` pass. Dossier: [007](../tasks/007-the-package-url-read-by-the-specification.md).
+- [x] **Track 2 — TypeScript.** Both builds. `ref-id-port-implementer`. Acceptance: `npm test`,
+  `npm run build` and `npm run test:surface` green. Dossier: [007](../tasks/007-the-package-url-read-by-the-specification.md).
+- [x] **Track 3 — Rust.** `ref-id-port-implementer`. Acceptance: `cargo test --workspace` green.
+  Dossier: [007](../tasks/007-the-package-url-read-by-the-specification.md).
+- [x] **Track 4 — Python.** `ref-id-port-implementer`. Acceptance: `uv run pytest`, `mypy --strict` and
+  `ruff` green. Dossier: [007](../tasks/007-the-package-url-read-by-the-specification.md).
+- [x] **Track 5 — Swift.** `ref-id-port-implementer`. Acceptance: `swift run ref-id-conformance` green.
+  Dossier: [007](../tasks/007-the-package-url-read-by-the-specification.md).
+- [x] **Track 6 — Agreement.** Commit the measured inputs as a corpus the differential reads beside the
   vectors, and extend it with generated locators. Commit the purl-spec suite, pinned and with its MIT
   licence, as a check whose expected deviations are listed one by one; it replaces what the libraries
   tracked upstream. Remove the exemptions, delete the fixed list of edges that
   Plan-009's closing work adds in `scripts/differential-edges.json`, and run the `verify-hostile-input` skill. Main loop. Acceptance: zero
-  disagreements with no Package URL exemption left. Dossier: 012.
-- [ ] **Track 7 — Docs and release.** `docs/reference/implementation-differences.md`,
+  disagreements with no Package URL exemption left. Dossier: [007](../tasks/007-the-package-url-read-by-the-specification.md).
+- [x] **Track 7 — Docs and release.** `docs/reference/implementation-differences.md`,
   `docs/reference/the-ref-scheme.md`, the package READMEs, `AGENTS.md`,
   `.agents/rules/repo-guardrails.md`, and one changeset naming every identifier shape that becomes
   `malformed`. Main loop.
@@ -363,11 +363,11 @@ the branch merges only with all four green. Track 6 depends on 2–5, and Track 
   Date / Author: 2026-12-22 / Danilo Borges
 
 - Decision: The characters of question 13 are listed in `packageUrl.neverRaw` as code point ranges: the
-  control characters, the line and paragraph separators, and the zero-width, bidirectional and other
-  invisible format characters. A space, a letter outside ASCII, a combining mark and a variation selector
+  control characters, the line and paragraph separators, and every character Unicode marks as ignorable
+  when displayed except the variation selectors. A space, a letter outside ASCII, a combining mark and a variation selector
   stay accepted raw.
-  Rationale: a Unicode category would give a different answer per runtime; the ones left out are visible or
-  part of ordinary spelling.
+  Rationale: a Unicode category would give a different answer per runtime; the ones left out take up space or
+  are part of ordinary spelling.
   Date / Author: 2026-12-22 / the plan's session, reversible by Danilo Borges
 
 ---
