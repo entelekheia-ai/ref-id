@@ -233,3 +233,6 @@ def test_name_composes_the_text_of_a_str_enum_not_its_format() -> None:
     assert isinstance(result, ref_id.Named)
     assert result.parts.locator == "x/a.ts"
     assert [f"{key}={value}" for key, value in result.parts.qualifiers] == ["origin=https://github.com/a/b"]
+    result = ref_id.name(ref_id.NameInput(use=ref_id.NameUse(type="folder"), folder=folder))
+    assert isinstance(result, ref_id.Named)
+    assert type(result.parts.locator) is str
