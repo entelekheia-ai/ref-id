@@ -40,10 +40,10 @@ const DECOYS = {
     'const later = await import("./x.ts")',
     'const reply = fetch("https://example.com")',
     "const home = process.env.HOME",
-  ],
-  "name.rs": ["use std::fs;", "use std::{collections::HashMap, net::TcpStream};", 'fn f() { std::process::Command::new("git"); }', "use reqwest::Client;", 'const T: &str = include_str!("x");'],
-  "naming.py": ["import subprocess", "import typing, os", "from pathlib import Path", "    import socket", 'text = open("x").read()', '__import__("os")'],
-  "Naming.swift": ["import Network", "let files = FileManager.default", 'let text = try String(contentsOf: url)', "let session = URLSession.shared", "let run = Process()"],
+    "const { env } = process", 'const home = process?.env', 'const home = process["env"]', 'const s = `a ${fetch("x")} b`', 'const s = `https://${1}`; fetch(s)', 'import {\n  get,\n} from "node:http"' ],
+  "name.rs": ["use std::fs;", "use std::{collections::HashMap, net::TcpStream};", 'fn f() { std::process::Command::new("git"); }', "use reqwest::Client;", 'const T: &str = include_str!("x");', "use std::{collections::{HashMap, HashSet}, fs, path::Path};", 'fn f() { reqwest::blocking::get("u"); }', "pub(crate) use reqwest::Client;", 'fn f() { fs::read_to_string("x"); }', "fn f(p: &std::path::Path) -> bool { p.exists() }"],
+  "naming.py": ["import subprocess", "import typing, os", "from pathlib import Path", "    import socket", 'text = open("x").read()', '__import__("os")', 'text = f"{open(p).read()}"', "if True: import os", "x = 1; import os"],
+  "Naming.swift": ["import Network", "let files = FileManager.default", 'let text = try String(contentsOf: url)', "let session = URLSession.shared", "let run = Process()", "let home = NSHomeDirectory()", "let text = try String.init(contentsOf: url)", 'let s = "\\(FileManager.default.currentDirectoryPath)"', "internal import Network", "let a = CommandLine.arguments"],
 }
 for (const [name, decoys] of Object.entries(DECOYS)) {
   for (const decoy of decoys) {
@@ -56,10 +56,10 @@ for (const [name, decoys] of Object.entries(DECOYS)) {
 }
 
 const NEAR_MISSES = {
-  "naming.ts": ['// import { readFileSync } from "node:fs"', '/* fetch("x") and\n process.env */', 'const url = "https://example.com/fetch"', 'import { parse as again } from "./parse.ts"', "const processed = 1"],
-  "name.rs": ["// use std::fs;", 'const S: &str = "std::fs::read";', "use std::collections::HashMap;", "fn quote() -> char { '\"' }"],
-  "naming.py": ["# import os", '"""open(x) and\nimport os"""', "from .types import Named as N", "reopen(1)"],
-  "Naming.swift": ["// FileManager.default", 'let s = "URLSession"', "list.append(contentsOf: other)", "let processed = 1"],
+  "naming.ts": ['// import { readFileSync } from "node:fs"', '/* fetch("x") and\n process.env */', 'const url = "https://example.com/fetch"', 'import { parse as again } from "./parse.ts"', "const processed = 1", 'const l = Array.from("abc")', "const s = `cannot fetch ${1} from 'x'`", `const s = "read from 'x'"`, 'export const kind = "folder"' ],
+  "name.rs": ["// use std::fs;", 'const S: &str = "std::fs::read";', "use std::collections::HashMap;", "fn quote() -> char { '\"' }", "use std::{collections::{HashMap, HashSet}, fmt};", "fn f<'a>(s: &'a str) -> usize { str::len(s) + usize::MAX }", "fn f() { Vec::<u8>::new(); }"],
+  "naming.py": ["# import os", '"""open(x) and\nimport os"""', "from .types import Named as N", "reopen(1)", 's = f"{{open(x)}} {1}"', 's = "{open(x)}"' ],
+  "Naming.swift": ["// FileManager.default", 'let s = "URLSession"', "list.append(contentsOf: other)", "let processed = 1", 'let s = "no Process here \\(1)"' ],
 }
 for (const [name, misses] of Object.entries(NEAR_MISSES)) {
   for (const miss of misses) {
@@ -68,6 +68,11 @@ for (const [name, misses] of Object.entries(NEAR_MISSES)) {
     })
   }
 }
+
+test("the line of a finding inside a multi-line import is the line the import opens on", async () => {
+  const { findings, line } = await withDecoy("naming.ts", '\n\nimport {\n  get,\n} from "node:http"')
+  assert.deepEqual(findings.map((finding) => finding.line), [line + 2])
+})
 
 test("near-miss: code after a string holding // is still read", async () => {
   assert.equal((await withDecoy("naming.ts", 'const u = "https://a"; fetch(u)')).findings.length, 1)

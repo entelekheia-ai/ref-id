@@ -14,8 +14,8 @@
  * It reads the named modules alone, not what they import: `load_spec` reads the bundled specification from disk
  * in Node and Python by design. `scripts/check-browser-purity.mjs` walks the whole graph of the browser build.
  *
- * It stops an accident, not an adversary: comments and plain strings are blanked before reading, so prose about
- * `node:fs` is not a finding, and code hidden in a string is not found.
+ * It stops an accident, not an adversary: comments and the text of strings are blanked before reading, so prose about
+ * `node:fs` is not a finding; code interpolated into a string is read. A call it has no name for passes.
  *
  * A module named here and absent from the tree is a finding, never a skip.
  *
@@ -32,48 +32,133 @@ const DEFAULT_MODULES = [
   "Sources/RefId/Naming.swift",
 ]
 
-const C_COMMENT = String.raw`\/\/[^\n]*|\/\*[\s\S]*?\*\/`
-const DOUBLE = String.raw`"(?:\\[\s\S]|[^"\\])*"`
-const SINGLE = String.raw`'(?:\\[\s\S]|[^'\\\n])*'`
+const SLASH = { line: "//", block: ["/*", "*/"] }
+const RUST_IO = "fs|net|process|env|io|os|thread"
 
-// `noise`: what is blanked before uses are read. `imports`: each capture is a module the file names, read after
-// the same blanking except in TypeScript, where an import names its module in a string (`importsInStrings`). `allowed`: the modules it may name.
+// `quotes`: each string opener, longest first, with the `[open, bracket, close]` of its interpolation when it has one:
+// the text of a string is blanked, and the code interpolated into it is read. `imports`: each capture is a module the
+// file names. `allowed`: the modules it may name. `roots`: a path used without an import, held to `allowed` too.
 const LANGUAGES = {
   ".ts": {
-    comment: new RegExp(`(${DOUBLE}|${SINGLE})|${C_COMMENT}`, "g"),
-    string: new RegExp(`${DOUBLE}|${SINGLE}`, "g"),
-    imports: /\b(?:from|import)\s*\(?\s*["']([^"']+)["']|\brequire\s*\(\s*["']([^"']+)["']/g,
+    comments: SLASH,
+    quotes: [["`", ["${", "{", "}"]], ['"'], ["'"]],
+    // Read with the strings in place: a TypeScript import names its module in one.
     importsInStrings: true,
+    imports: /(?:^|[;}])\s*(?:import|export)\b[^;"'`(=]*["']([^"']+)["']/gm,
     allowed: /^\.\.?\//,
-    refused: /\b(?:fetch|require|XMLHttpRequest|WebSocket|Deno|Bun|localStorage)\b|\bprocess\s*\.|\bimport\s*\(|\bimport\.meta\b|\bglobalThis\b/g,
+    refused: /(?<![\w$.])(?:process|fetch|require|XMLHttpRequest|WebSocket|Deno|Bun|localStorage|globalThis)\b|\bimport\s*\(|\bimport\.meta\b/g,
   },
   ".rs": {
-    comment: new RegExp(`(${DOUBLE}|'(?:\\\\.|[^'\\\\])')|${C_COMMENT}`, "g"),
-    string: new RegExp(`${DOUBLE}|'(?:\\\\.|[^'\\\\])'`, "g"),
-    imports: /^\s*(?:pub\s+)?(?:use|extern\s+crate)\s+(?:::)?(\w+)/gm,
-    allowed: /^(?:crate|self|super|serde_json|std)$/,
-    // `std` is admitted as a root for its data types; the grouped form `use std::{fs, …}` is refused by its members.
-    refused: /\bstd\s*::\s*(?:fs|net|process|env|io|os|thread)\b|\bstd\s*::\s*\{[^}]*\b(?:fs|net|process|env|io|os|thread)\b|\binclude(?:_str|_bytes)?\s*!|\bunsafe\b/g,
+    comments: SLASH,
+    quotes: [['"']],
+    char: /'(?:\\(?:u\{[^}]*\}|x..|.)|[^'\\])'/y,
+    imports: /^\s*(?:pub\s*(?:\([^)]*\))?\s+)?(?:use|extern\s+crate)\s+(?:::)?(\w+)/gm,
+    allowed: /^(?:crate|self|super|serde_json|std|core|alloc|str|char|bool|[iu](?:8|16|32|64|128|size)|f32|f64)$/,
+    roots: /(?<![\w:.>]|::\s)([a-z_]\w*)\s*::/g,
+    // `std` is admitted as a root for its data types, so its IO modules are refused by name, wherever they sit in a `use`.
+    refused: new RegExp(String.raw`\buse\s+(?:::)?std\b[^;]*?\b(?:${RUST_IO})\b|\bstd\s*::\s*(?:${RUST_IO})\b|\.\s*(?:exists|try_exists|is_file|is_dir|is_symlink|metadata|symlink_metadata|read_dir|read_link|canonicalize)\s*\(|\binclude(?:_str|_bytes)?\s*!|\bunsafe\b`, "g"),
   },
   ".py": {
-    comment: new RegExp(`("""[\\s\\S]*?"""|'''[\\s\\S]*?'''|${DOUBLE}|${SINGLE})|#[^\\n]*`, "g"),
-    string: new RegExp(`"""[\\s\\S]*?"""|'''[\\s\\S]*?'''|${DOUBLE}|${SINGLE}`, "g"),
-    imports: /^\s*(?:from\s+(\S+)\s+import\b|import\s+([^\n]+))/gm,
-    allowed: /^(?:\.\w*|__future__|typing|dataclasses|collections\.abc)$/,
+    comments: { line: "#" },
+    quotes: [['"""', ["{", "{", "}"]], ["'''", ["{", "{", "}"]], ['"', ["{", "{", "}"]], ["'", ["{", "{", "}"]]],
+    // Only an f-string interpolates; a doubled brace in one is text.
+    interpolates: /(?<![\w])(?:[fF][rR]?|[rR][fF])$/,
+    imports: /(?:^|[:;])[^\S\n]*(?:from\s+(\S+)\s+import\b|import\s+([^\n;]+))/gm,
+    allowed: /^(?:\.[\w.]*|__future__|typing|dataclasses|collections\.abc)$/,
     refused: /(?<![\w.])(?:open|exec|eval|input|__import__)\s*\(/g,
   },
   ".swift": {
-    comment: new RegExp(`(${DOUBLE})|${C_COMMENT}`, "g"),
-    string: new RegExp(DOUBLE, "g"),
-    imports: /^\s*(?:@\w+\s+)*import\s+(?:(?:struct|class|enum|func|protocol|typealias|var|let)\s+)?(\w+)/gm,
+    comments: SLASH,
+    quotes: [['"""', ["\\(", "(", ")"]], ['"', ["\\(", "(", ")"]]],
+    imports: /^\s*(?:(?:@\w+(?:\([^)]*\))?|public|package|internal|fileprivate|private)\s+)*import\s+(?:(?:struct|class|enum|func|protocol|typealias|var|let)\s+)?(\w+)/gm,
     allowed: /^Foundation$/,
-    refused: /\b(?:FileManager|FileHandle|InputStream|OutputStream|URLSession|URLRequest|Process|ProcessInfo|Pipe|Bundle|UserDefaults|fopen|getenv)\b|\b(?:Data|String|NSData|NSString|NSDictionary|NSArray)\s*\(\s*contentsOf|\.write\s*\(\s*to/g,
+    refused: /\b(?:FileManager|FileHandle|InputStream|OutputStream|URLSession|URLRequest|Process|ProcessInfo|CommandLine|Pipe|Bundle|UserDefaults|NSHomeDirectory|NSTemporaryDirectory|NSUserName|fopen|getenv)\b|\b(?:Data|String|NSData|NSString|NSDictionary|NSArray|init)\s*\(\s*contentsOf|\.write\s*\(\s*to/g,
   },
 }
 
-const lineAt = (text, index) => text.slice(0, index).split("\n").length
+/**
+ * Reads `source` once and returns it twice at the same length and line breaks, so an index into either names a line of
+ * the file: `code` with its comments blanked, and `bare` with the text of its strings blanked as well. Code interpolated
+ * into a string stays in both. A regex literal and a raw string are read as ordinary code and strings.
+ */
+function strip(source, language) {
+  const code = source.split("")
+  const bare = source.split("")
+  const erase = (into, from, to) => {
+    for (let k = from; k < to && k < into.length; k++) if (into[k] !== "\n") into[k] = " "
+  }
+  const { line, block } = language.comments
+  let at = 0
+  const skipTo = (end) => {
+    erase(code, at, end)
+    erase(bare, at, end)
+    at = end
+  }
+  const readString = ([quote, interpolation]) => {
+    const interpolates = interpolation && (!language.interpolates || language.interpolates.test(source.slice(Math.max(0, at - 3), at)))
+    at += quote.length
+    while (at < source.length && !source.startsWith(quote, at)) {
+      if (interpolates && source.startsWith(interpolation[0], at)) {
+        const doubled = language.interpolates && source.startsWith("{{", at)
+        if (!doubled) {
+          at += interpolation[0].length
+          readCode(interpolation[1], interpolation[2])
+          at += 1
+          continue
+        }
+        erase(bare, at, at + 2)
+        at += 2
+        continue
+      }
+      const step = source[at] === "\\" ? 2 : 1
+      // An unclosed one-line quote ends with its line, so a stray apostrophe cannot blank the rest of the file.
+      if (source[at] === "\n" && quote.length === 1 && quote !== "`" && !language.char) return
+      erase(bare, at, at + step)
+      at += step
+    }
+    at += quote.length
+  }
+  const readCode = (open, close) => {
+    let depth = 0
+    while (at < source.length) {
+      if (source.startsWith(line, at)) {
+        const end = source.indexOf("\n", at)
+        skipTo(end < 0 ? source.length : end)
+        continue
+      }
+      if (block && source.startsWith(block[0], at)) {
+        const end = source.indexOf(block[1], at + 2)
+        skipTo(end < 0 ? source.length : end + 2)
+        continue
+      }
+      if (language.char) {
+        language.char.lastIndex = at
+        const char = language.char.exec(source)
+        if (char) {
+          erase(bare, at + 1, at + char[0].length - 1)
+          at += char[0].length
+          continue
+        }
+      }
+      const quoted = language.quotes.find(([quote]) => source.startsWith(quote, at))
+      if (quoted) {
+        readString(quoted)
+        continue
+      }
+      if (source[at] === close) {
+        if (depth === 0) return
+        depth--
+      } else if (source[at] === open) depth++
+      at++
+    }
+  }
+  readCode()
+  return { code: code.join(""), bare: bare.join("") }
+}
+
 // Blanked, never removed, so every line number still names a line of the file.
 const blank = (match) => match.replace(/[^\n]/g, " ")
+const lineAt = (text, index) => text.slice(0, index).split("\n").length
 
 export default {
   definition: {
@@ -99,19 +184,25 @@ export default {
         findings.push({ rule: RULE, file, evidence: `${file} is named by this gate and absent from the tree` })
         continue
       }
-      const code = raw.replace(language.comment, (match, string) => (string === undefined ? blank(match) : match))
-      const bare = code.replace(language.string, blank)
-      for (const match of (language.importsInStrings ? code : bare).matchAll(language.imports)) {
+      const { code, bare } = strip(raw, language)
+      const text = language.importsInStrings ? code : bare
+      for (const match of text.matchAll(language.imports)) {
         // Python names several modules in one statement: `import typing, os`.
         const named = (match.slice(1).find((group) => group !== undefined) ?? "").split(",").map((part) => part.trim().split(/\s+/)[0])
         for (const module of named) {
           if (language.allowed.test(module)) continue
-          const line = lineAt(code, match.index + match[0].search(/\S/))
+          const line = lineAt(text, match.index + match[0].search(/[^\s;:}]/))
           findings.push({ rule: RULE, file, line, evidence: `imports \`${module}\`, which is not on the list this module may name` })
         }
       }
+      // A `use` is judged above by its first segment; the segments inside its braces are not roots.
+      const paths = bare.replace(/^\s*(?:pub\s*(?:\([^)]*\))?\s+)?use\b[^;]*;/gm, blank)
+      for (const match of language.roots ? paths.matchAll(language.roots) : []) {
+        if (language.allowed.test(match[1])) continue
+        findings.push({ rule: RULE, file, line: lineAt(bare, match.index), evidence: `reaches into \`${match[1]}\`, which is not on the list this module may name` })
+      }
       for (const match of bare.matchAll(language.refused)) {
-        findings.push({ rule: RULE, file, line: lineAt(code, match.index), evidence: `uses \`${match[0].replace(/\s+/g, " ")}\` — name() and describe() are pure; the caller gathers the facts` })
+        findings.push({ rule: RULE, file, line: lineAt(bare, match.index), evidence: `uses \`${match[0].replace(/\s+/g, " ")}\` — name() and describe() are pure; the caller gathers the facts` })
       }
     }
     return { findings, examined: modules.length }
