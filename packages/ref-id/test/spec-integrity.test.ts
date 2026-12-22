@@ -88,3 +88,17 @@ test("canonicalise: a cyclic object throws SpecIntegrityError, not RangeError", 
   cyclic.self = cyclic
   assert.throws(() => canonicalise(cyclic), SpecIntegrityError)
 })
+
+test("spec-integrity: the copy these tests load is the root specification", () => {
+  // `packages/ref-id/spec/` is git-ignored and refreshed only by `pretest` and `prebuild`. A test file run straight
+  // through `node --test` after an edit to the root specification reads the old copy, whose own sidecar still
+  // matches, and passes for a specification nobody is looking at.
+  for (const name of ["ref-id.json", "ref-id.json.sha256"]) {
+    assert.ok(
+      readFileSync(new URL(`../spec/${name}`, import.meta.url)).equals(
+        readFileSync(new URL(`../../../spec/${name}`, import.meta.url)),
+      ),
+      `packages/ref-id/spec/${name} is not the root copy: run \`npm test\` or \`npm run build\`, which refresh it`,
+    )
+  }
+})
