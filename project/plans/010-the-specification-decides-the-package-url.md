@@ -121,7 +121,7 @@ flowchart TD
 ```
 
 The specification states these steps as an ordered algorithm, because four implementers would settle the
-following points differently. Each one gets a vector.
+following points differently. Each one gets a vector, except the last.
 
 - Slashes before the type are dropped, and so are empty namespace segments, empty subpath segments and
   empty qualifier pairs (`npm//x@1`, `x@1/a//b`, `x@1?&a=1`).
@@ -130,6 +130,8 @@ following points differently. Each one gets a vector.
   `?a=&a=1` is `ok`, and `?A=1&a=2` is `malformed`.
 - Qualifiers are sorted by the bytes of their key.
 - Reading a canonical form back, with its subpath decoded, gives the same canonical form.
+- A locator that does not encode as UTF-8 is `malformed`. TypeScript and Python unit tests bind this one, not
+  a vector: a lone surrogate in the specification file stops the Rust crate from loading it.
 
 Encoding uses one set for every component, from Clause 5.4: ASCII letters, digits, `.`, `-`, `_`, `~`
 and `:` stay literal, and every other octet becomes an uppercase `%XX`. So `+` is `%2B`, `&` is `%26` and
@@ -169,6 +171,7 @@ The changeset lists them.
 | empty version | `npm/x@` | TypeScript, Rust, Python |
 | undecodable escape | `npm/a@1%zz` | Rust, Swift, Python |
 | truncated UTF-8 | `npm/a@1%C3` | Swift, Python |
+| a lone surrogate before the subpath | name `a\ud800` | TypeScript |
 | `%2F` in a namespace segment | `generic/a%2Fb/c@1` | TypeScript, Swift, Python |
 | `+` in the type | `n+m/x@1` | TypeScript, Rust, Swift |
 | whitespace before the type | ` npm/x@1` | TypeScript, Python |
@@ -301,7 +304,8 @@ Each question lists what changes for an identifier already stored. The recommend
 4. **An escape that does not decode** (`a@1%zz`, `a@1%C3`). *Reopens "known edges rather than
    specification rules" (2026-09-28).* A: `malformed`; breaks Rust, Swift and Python for `%zz`, and Swift
    and Python for `%C3`. B: read it as literal text (`%25zz`); two different locators then share one
-   canonical form.
+   canonical form. Under either answer a lone surrogate is `malformed`, as in Python: only TypeScript accepts
+   it, and distinct surrogates share the canonical `%EF%BF%BD`. Rust and Swift strings cannot hold one.
 5. **A name that is missing or opens on a raw `@`, a namespace segment holding `%2F`, and a malformed
    type** (`npm/acme/@1`, `npm/@x@1.0.0`, `npm/@ac`, `npm/x/`, `generic/a%2Fb/c@1`, ` npm/x@1`,
    `n+m/x@1`, `n_m/x@1`), **or a `.` or `..` segment before the version** (`npm/a/%2E%2E/x@1`, whose

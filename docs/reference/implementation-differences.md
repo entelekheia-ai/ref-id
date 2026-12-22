@@ -44,6 +44,8 @@ parse of the identifier in the first column; `ok` means the implementation accep
 | `ref:pkg:npm/%zz/a@1` — the same in the namespace | malformed | ok | ok | ok |
 | `ref:pkg:npm/a@1?x=%zz` — the same in a qualifier value | malformed | ok | ok | ok |
 | `ref:pkg:npm/a@1%C3` — a truncated UTF-8 sequence | malformed | malformed | ok | ok |
+| `ref:pkg:npm/x@1?a` — a qualifier with no `=` | ok | ok | malformed | malformed |
+| a lone UTF-16 surrogate in the namespace, name, version or a qualifier value | ok, `canonical` spells it `%EF%BF%BD` | a string cannot hold one | a string cannot hold one | malformed |
 
 One difference reaches a nested identifier. Inside a `by=` value, an encoded `#` in an npm namespace —
 `ref:folder:a;by=ref:pkg:npm/@ac%23me/profiles@0.1.0` — is `ok` in TypeScript and `malformed` at `by` in
