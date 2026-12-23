@@ -213,21 +213,21 @@ The changeset lists them.
   (every point listed in the rule, every shape under *What breaks*, which
   includes `x?a=b@c`, `x@1@2` and a refused subpath, held only by the differential until then, both removed `describe` vectors, `name`
   vectors), the `version.mints` wording, the version bump, the reseal, the embedded copies and ADR-0007 as answer 1 requires. Main loop. Acceptance: `spec-sealed`,
-  `openrpc-valid` and `surface-generated` pass. Dossier: [007](../tasks/007-the-package-url-read-by-the-specification.md).
+  `openrpc-valid` and `surface-generated` pass. Dossier: 007 (closed dossier — `git show c38750991e7e6b404d20a35fc8ae0c5b04d7e2c2:project/tasks/007-the-package-url-read-by-the-specification.md`).
 - [x] **Track 2 — TypeScript.** Both builds. `ref-id-port-implementer`. Acceptance: `npm test`,
-  `npm run build` and `npm run test:surface` green. Dossier: [007](../tasks/007-the-package-url-read-by-the-specification.md).
+  `npm run build` and `npm run test:surface` green. Dossier: 007 (closed dossier — `git show c38750991e7e6b404d20a35fc8ae0c5b04d7e2c2:project/tasks/007-the-package-url-read-by-the-specification.md`).
 - [x] **Track 3 — Rust.** `ref-id-port-implementer`. Acceptance: `cargo test --workspace` green.
-  Dossier: [007](../tasks/007-the-package-url-read-by-the-specification.md).
+  Dossier: 007 (closed dossier — `git show c38750991e7e6b404d20a35fc8ae0c5b04d7e2c2:project/tasks/007-the-package-url-read-by-the-specification.md`).
 - [x] **Track 4 — Python.** `ref-id-port-implementer`. Acceptance: `uv run pytest`, `mypy --strict` and
-  `ruff` green. Dossier: [007](../tasks/007-the-package-url-read-by-the-specification.md).
+  `ruff` green. Dossier: 007 (closed dossier — `git show c38750991e7e6b404d20a35fc8ae0c5b04d7e2c2:project/tasks/007-the-package-url-read-by-the-specification.md`).
 - [x] **Track 5 — Swift.** `ref-id-port-implementer`. Acceptance: `swift run ref-id-conformance` green.
-  Dossier: [007](../tasks/007-the-package-url-read-by-the-specification.md).
+  Dossier: 007 (closed dossier — `git show c38750991e7e6b404d20a35fc8ae0c5b04d7e2c2:project/tasks/007-the-package-url-read-by-the-specification.md`).
 - [x] **Track 6 — Agreement.** Commit the measured inputs as a corpus the differential reads beside the
   vectors, and extend it with generated locators. Commit the purl-spec suite, pinned and with its MIT
   licence, as a check whose expected deviations are listed one by one; it replaces what the libraries
   tracked upstream. Remove the exemptions, delete the fixed list of edges that
   Plan-009's closing work adds in `scripts/differential-edges.json`, and run the `verify-hostile-input` skill. Main loop. Acceptance: zero
-  disagreements with no Package URL exemption left. Dossier: [007](../tasks/007-the-package-url-read-by-the-specification.md).
+  disagreements with no Package URL exemption left. Dossier: 007 (closed dossier — `git show c38750991e7e6b404d20a35fc8ae0c5b04d7e2c2:project/tasks/007-the-package-url-read-by-the-specification.md`).
 - [x] **Track 7 — Docs and release.** `docs/reference/implementation-differences.md`,
   `docs/reference/the-ref-scheme.md`, the package READMEs, `AGENTS.md`,
   `.agents/rules/repo-guardrails.md`, and one changeset naming every identifier shape that becomes
@@ -430,3 +430,6 @@ minor after 0.8.0.
 - `docs/reference/implementation-differences.md`
 - Plan-009 (`name()` and `describe()`), first open question
 - `project/adr/0002-the-swhid-core-form-is-validated-in-house.md`
+
+- Task dossiers closed and removed per the task lifecycle (`Planned → In Progress → Done → file removed, git history is the archive`):
+  - `git show c38750991e7e6b404d20a35fc8ae0c5b04d7e2c2:project/tasks/007-the-package-url-read-by-the-specification.md`
