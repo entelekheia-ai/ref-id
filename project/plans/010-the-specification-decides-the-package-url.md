@@ -370,6 +370,13 @@ the branch merges only with all four green. Track 6 depends on 2–5, and Track 
   are part of ordinary spelling.
   Date / Author: 2026-12-22 / the plan's session, reversible by Danilo Borges
 
+- Decision: U+200C and U+200D stay in `packageUrl.neverRaw` for the whole locator, the subpath included.
+  Rationale: the standard has every subpath segment percent-encoded, so it never admits them raw either
+  (Clause 5, subpath); the direction is the one of question 13. What the standard has and this scheme does
+  not is the encoded spelling: a subpath here is raw text, so a file whose name holds one of them cannot be
+  named. Decoding a subpath would be a separate decision, because `%` in one is a plain character today.
+  Date / Author: 2026-12-22 / Danilo Borges
+
 ---
 
 ## Outcomes & Retrospective
