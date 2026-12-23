@@ -381,7 +381,46 @@ the branch merges only with all four green. Track 6 depends on 2–5, and Track 
 
 ## Outcomes & Retrospective
 
-*Nothing yet — the plan has not started.*
+Closed on 2026-12-22, implemented on the plan's branch and not yet merged. Specification 1.8.0 ships in the
+minor after 0.8.0.
+
+**Goals**
+
+- *The specification states validity and the canonical form.* Met: `packageUrl` holds the steps, the
+  tables, the refused characters and the points where it departs from the standard, and every class
+  measured has a vector.
+- *The four implementations agree, and the resolved rows leave the differences page.* Met. All four stopped
+  using a Package URL library and read the locator themselves.
+- *The two removed `describe` vectors are back.* Met; the one with an empty version now expects null.
+- *The exemptions leave the differential and the hostile-input skill.* Met, together with the fixed list of
+  edges.
+- *No comparison changes between two identifiers that stay valid.* Met on 645 identifiers, every ordered
+  pair, before and after, in the four ports. The shapes that stopped being valid are under *What breaks*.
+
+**Success criteria**
+
+- The suites report zero failures: TypeScript 712, Python 1155, Swift 2278, Rust, and the grammar 366/366.
+  Two timing tests, one in Python and one in Rust, failed once under heavy machine load and passed alone.
+- The differential reports zero disagreements over 514 inputs, 264196 pairs and 8901 further inputs. The
+  decoys were caught: an implementation that accepts an empty version, and one that refuses every `pypi`.
+- 89 of the 596 purl-spec cases deviate, each listed with its reason; an unlisted one fails.
+- Every identifier of the two former tables is a vector, and the 134 `pkg` vectors present in 0.8.0 keep
+  their expected value.
+
+**What changed on the way**
+
+- Question 13 was opened during implementation and answered after it: a raw control or invisible character
+  is refused, which the first version of the rule accepted.
+- The review found a gap the plan did not foresee: nothing held an encoded `&` in a qualifier value, so a
+  port that split after decoding passed every gate. Vectors and generated locators hold it now.
+- One dossier served Tracks 1 to 5 instead of one per track.
+- The hostile-input comparison answered *agree* for an empty corpus. It now refuses one.
+
+**Open**
+
+- A subpath is raw text, so a file whose name holds a zero-width joiner cannot be named in a `pkg` locator.
+  Decoding a subpath would lift that and needs its own decision.
+- The corrections made after the review passed the gates and had no second review.
 
 ---
 

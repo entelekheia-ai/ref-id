@@ -19,6 +19,10 @@ const pairs = process.argv.includes("--pairs")
 const input = readFileSync(file, "utf8")
 const lines = input.split("\n").filter(Boolean)
 const rows = pairs ? lines.length / 2 : lines.length
+if (rows === 0) {
+  console.error("empty corpus: nothing was compared")
+  process.exit(2)
+}
 
 const results = {}
 for (const [name, command, args] of ports(pairs ? "pairs" : "parse", { browser: process.argv.includes("--browser") })) {
