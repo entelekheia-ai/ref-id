@@ -24,13 +24,12 @@ ref:folder:acme-governance/learnings#a-chunk-carrying-no-answer-means-death-or-h
 ref:folder:acme-governance;state=swh:1:rev:7e29bb6000000000000000000000000000000000;by=sha256:41b9caaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 ```
 
-One regular expression decomposes it. Each captured part **MUST** then be handed to the validator that
-already owns that format — a Package URL parser for a `pkg` locator, a SWHID validator for a `state` value,
-and so on. **No part of this scheme re-implements a grammar another specification already defines.** One
-exception to *delegation* is declared, and only one: the SWHID core form, validated by a pattern the
-specification file carries itself (see [Delegation](#delegation-and-its-one-exception)). Formats this
-specification owns outright — the corpus name, the `sha256:` form, the refinement values — are validated by
-patterns the file declares, and are not exceptions to anything.
+One regular expression decomposes it. Each captured part **MUST** then be checked against the rule the
+specification file declares for its format. For a format another standard owns — a Package URL in a `pkg`
+locator, the SWHID core form in a `state` value — the file states the reading, names the standard, and names
+every point where it departs from it (see [Locators and their validators](#locators-and-their-validators)). No
+implementation hands a locator to a library, because libraries for one format answer differently, and an
+identifier **MUST** mean the same in every language.
 
 ## The expression
 
@@ -215,11 +214,11 @@ When the status is `malformed`, the reported part is one of:
 | a qualifier key — `state`, `by`, `over`, `when`, … | that qualifier's value failed every form declared for it |
 | a refinement key — `lines`, `item`, `para`, … | that refinement's value failed its pattern |
 
-## Delegation, and its one exception
+## Locators and their validators
 
 | Type | Locator form | Validated by | Use when |
 |---|---|---|---|
-| `pkg` | a Package URL, versioned or not | a Package URL parser, per the [Package URL specification](https://github.com/package-url/purl-spec) | the nearest manifest declares a name; unversioned, the Package URL names the living package and `state=` carries the frozen one |
+| `pkg` | a Package URL, versioned or not | the rule at [`packageUrl`](#the-package-url), after the [Package URL specification](https://github.com/package-url/purl-spec) | the nearest manifest declares a name; unversioned, the Package URL names the living package and `state=` carries the frozen one |
 | `folder` | a claimed corpus name, then one segment per directory down to the file | a first segment `[A-Za-z0-9][A-Za-z0-9._-]*`, then segments of `[A-Za-z0-9._-]` that are never exactly `.` or `..` — a segment opening on `.` (`.github`) is an ordinary directory | the file is not one a package manager ships, so no release contains it: `ref:folder:acme-tools/docs/guide.md#Setup`. A clean install of the package would not hold this file, and a `pkg` identifier for it would resolve to nothing. The name is claimed by whoever writes the identifier; where it was found goes in the [location qualifiers](#location-qualifiers) |
 | `url` | `host(/segment)*(@version)?` — a host under the owner's control, then each path segment a name the owner declares beneath it | host labels per RFC 1123, lowercase, internationalised labels in punycode; a segment admits every character except `/`, `@`, `;`, `#` and `:` — the colon is excluded so an identifier spelled in another format's own convention (a version after a colon, a digest after a tilde) is refused rather than absorbed silently, with the version and digest inert inside a name; `~` is admitted alone, because a digest never appears without the colon that precedes it; an optional `@version` on the last segment | the thing exists *as* a host — a site, a portfolio, a case published under it: `ref:url:portfolio.example/case-xpto@2#results`. The package that builds the site keeps its own `pkg` identity |
 | `email` | an addr-spec as the first segment, then one segment per item served under it | RFC 5322 dot-atom local part on the first segment only, host as above | a mailbox identifies a person or a role, and the items served under it are declared by whoever serves them — a message by its RFC 5322 Message-ID, a thread by the id its provider minted: `ref:email:someone@mail.example/CADx9v7abc123@mail.gmail.com#Assunto`. The addr-spec is the first segment and nothing else, so an item id carrying an `@` is never mistaken for the mailbox. A Message-ID is written without the angle brackets the RFC surrounds it with, which is the form a mail API hands over |
@@ -254,8 +253,48 @@ names a declared name inside that file, and `ref:folder:acme-governance/docs/` i
 locator, because a trailing separator names no item. An invalid Package URL is likewise malformed at the
 locator.
 
-The SWHID core form is the single declared exception to **delegation** — the one format owned by another
-specification that this file validates itself, because no maintained validator for it exists on the package
+### The Package URL
+
+The `packageUrl` key states, step by step, when a `pkg` locator is valid and how its `canonical` is spelled.
+`ok` means the locator can be read. It claims nothing about a registry's own rules: `maven/x@1.0.0` is `ok`
+although Maven requires a group.
+
+A locator is malformed when:
+
+| The locator has | Example |
+|---|---|
+| an `@` with nothing after it | `npm/x@`, `npm/x@/a` |
+| a second raw `@` in the version, or a raw `@` in the qualifiers of an unversioned package, unless it follows a `/` | `npm/x@1@2`, `npm/x?a=b@c` |
+| no name, or a name that opens on a raw `@` | `npm`, `npm/x/`, `npm/acme/@1`, `npm/@x@1.0.0` |
+| a type outside `packageUrl.type` | `1npm/x`, `n_m/x`, a space before the type |
+| a raw control character, or one that shows nothing or reorders the text around it (`packageUrl.neverRaw`), wherever it sits | a tab, U+202E, a zero-width space |
+| an escape that does not decode to UTF-8, before the subpath | `npm/a@1%zz`, `npm/a@1%C3` |
+| an encoded `/` in a namespace segment | `generic/a%2Fb/c` |
+| a segment that is exactly `.` or `..`, encoded or not; in the subpath, only as written | `npm/%2E%2E/x`, `npm/x@1/../b` |
+| a qualifier with no `=`, a key outside `packageUrl.qualifierKey`, or a repeated key | `npm/x@1?a`, `npm/x@1?a=1&A=2` |
+
+**A raw `/` in a qualifier value after a version opens the subpath.** `npm/x@1?repository_url=https://e.com/a` is
+`ok`, with the value `https:` and the subpath `e.com/a`. Write the `/` as `%2F`.
+
+An empty namespace segment, an empty subpath segment and a qualifier with an empty value are dropped from the
+canonical form, and the identifier stays valid.
+
+The canonical form lowercases the type and the qualifier keys, sorts the qualifiers by key, and applies what
+`packageUrl.types` lists for the type: `pypi/Ref_ID@1` becomes `pkg:pypi/ref-id@1`. A type without a row is
+spelled as written, so `npm/@AcMe/X@2.0.0` keeps its case. A character outside `packageUrl.literal` is
+percent-encoded as UTF-8, in uppercase.
+
+**The canonical form is informational.** No comparison reads it: `pypi/Ref_ID@1` and `pypi/ref-id@1` are two
+identifiers. Store the identifier as written.
+
+**A character that can disguise a name has to be written encoded.** Raw, U+202E reverses the text after it, and can
+make one name look like another on a screen; U+3164 shows as a blank. `npm/a%E2%80%AEb` is `ok`, and what a reader sees is the escape. In the
+subpath, which is raw text, such a character has no spelling, so a file whose name holds one cannot be named there. A
+space, an accented letter or an emoji is accepted raw, and so is a combining mark or a variation selector.
+
+### The SWHID core form
+
+The SWHID core form is carried as a pattern as well, because no maintained validator for it exists on the package
 registry this implementation draws from. The file names the authority (the ISO/IEC 18670 core identifier)
 and carries one pattern:
 
@@ -286,7 +325,7 @@ The one encoding this scheme defines is for a nested identifier used as a qualif
 **The `ref:` `#` has URI-fragment semantics** — it introduces the declared-name path, and it always wins.
 That is also why a Package URL's own `#subpath` cannot appear inside a `pkg` locator at all: the expression
 stops the locator at the first `#`, and with no locator encoding to fall back on, the subpath simply has no
-representation (see [Delegation, and its one exception](#delegation-and-its-one-exception)).
+representation (see [Locators and their validators](#locators-and-their-validators)).
 
 ### A nested identifier as a qualifier value
 
@@ -777,7 +816,7 @@ The file declares two identities and one digest, and they do different jobs.
 | Field | Today | Versions |
 |---|---|---|
 | `scheme` | `ref` | the URI scheme every identifier starts with |
-| `specVersion` | `1.7.0` | **the document** — its tables, its vectors, its canonicalisation |
+| `specVersion` | `1.8.0` | **the document** — its tables, its vectors, its canonicalisation |
 | `version.supported` | `[1]` | **the identifier** — which version slots this document defines |
 
 A consumer pins against `specVersion`. The two numbers move independently: an addition through an extension
@@ -816,16 +855,16 @@ methods.
 Eight classes. Each fixes a different property, and a port is checked against all eight rather than
 against any implementation's source.
 
-| Class | Vectors | Fixes |
-|---|---|---|
-| `parse` | 129 | what each input decomposes to — status, version and whether it was written explicitly, type, the reported locator, the string delegated to its validator for a dispatched type, the decoded nested identifier of any qualifier carrying one, qualifiers in order, fragment path and refinements, and, on failure, the failing part |
-| `canonical` | 13 | that the canonical form of an identifier sorts its qualifiers and its refinements by key, writes a nested qualifier value in its own canonical form, and omits the version slot when it holds the default |
-| `roundtrip` | 23 | that re-serialising a parsed identifier returns the original bytes, encoding intact — for an `uncovered` and an `unsupported` identifier as much as for an `ok` one |
-| `build` | 15 | that assembling parts yields the canonical string, including that location never enters identity and that the builder applies the nested-value encoding — and that a locator carrying a reserved character, a fragment carrying the separator, or a nested identifier passed as a plain string is refused, naming the failing part |
-| `digest` | 7 | the sequence digest: order significant, no deduplication, the empty sequence, a member carrying the join character refused |
-| `envelope` | 12 | the admissibility invariant — recompute, self-reference, a `malformed` or `unsupported` requested identifier refused while an `uncovered` one is admissible |
-| `comparison` | 44 | `covers`, `samePackage` and `sameIdentifier` on parsed pairs, including the descent into a nested qualifier value and the vectors ADR-0005's `by=` behaviour binds |
-| `relate` | 19 | the full per-dimension `relate` result for a pair, including a nested qualifier's own `relate` result, checked to reduce to the same `covers`/`coveredBy`/`samePackage` the `comparison` group expects for the same pair |
+| Class | Fixes |
+|---|---|
+| `parse` | what each input decomposes to — status, version and whether it was written explicitly, type, the reported locator, the string delegated to its validator for a dispatched type, the decoded nested identifier of any qualifier carrying one, qualifiers in order, fragment path and refinements, and, on failure, the failing part |
+| `canonical` | that the canonical form of an identifier sorts its qualifiers and its refinements by key, writes a nested qualifier value in its own canonical form, and omits the version slot when it holds the default |
+| `roundtrip` | that re-serialising a parsed identifier returns the original bytes, encoding intact — for an `uncovered` and an `unsupported` identifier as much as for an `ok` one |
+| `build` | that assembling parts yields the canonical string, including that location never enters identity and that the builder applies the nested-value encoding — and that a locator carrying a reserved character, a fragment carrying the separator, or a nested identifier passed as a plain string is refused, naming the failing part |
+| `digest` | the sequence digest: order significant, no deduplication, the empty sequence, a member carrying the join character refused |
+| `envelope` | the admissibility invariant — recompute, self-reference, a `malformed` or `unsupported` requested identifier refused while an `uncovered` one is admissible |
+| `comparison` | `covers`, `samePackage` and `sameIdentifier` on parsed pairs, including the descent into a nested qualifier value and the vectors ADR-0005's `by=` behaviour binds |
+| `relate` | the full per-dimension `relate` result for a pair, including a nested qualifier's own `relate` result, checked to reduce to the same `covers`/`coveredBy`/`samePackage` the `comparison` group expects for the same pair |
 
 At minimum the set covers:
 

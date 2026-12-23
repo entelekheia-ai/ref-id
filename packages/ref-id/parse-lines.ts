@@ -8,9 +8,8 @@
 // path the ports never take: a defect living only in the protocol's own serialisation would have been
 // invisible in exactly the implementation the others are compared against.
 //
-// `--canonical` keeps the delegated locator's canonical spelling. The default drops it, because the
-// validity verdict of a Package URL belongs to the format and the four validators differ at the edge;
-// canonicalisation is a separate question, and the two are not excluded together.
+// `--canonical` keeps the delegated locator's canonical spelling, which the default drops. The differential
+// always asks for it.
 //
 // `--browser` selects the browser entry point instead of the Node one — the same runner, the same
 // protocol, one import apart (Plan-004, Track 3). That single difference is the point: the browser

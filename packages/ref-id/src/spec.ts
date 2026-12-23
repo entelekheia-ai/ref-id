@@ -33,6 +33,13 @@ export class SpecVersionError extends RefIdError {
   }
 }
 
+/** One entry of `packageUrl.types.<type>.<part>`: an operation by name, with its arguments. */
+export interface PackageUrlStep {
+  op: string
+  characters?: string
+  to?: string
+}
+
 /**
  * The `ref:` specification, as published in `spec/ref-id.json`. Typed only as far as the code
  * reads it; the shapes of the tables and of `vectors` are spec data, read dynamically rather than
@@ -58,6 +65,13 @@ export interface RefIdSpec {
   encoding: Record<string, { reserved: string[]; table?: Record<string, string>; note?: string }>
   dispatch: Record<string, { locator: string; validator: string; delegate: string; pattern?: string; versionTail?: boolean; reference?: string; declaredBy?: string }>
   delegation: Record<string, string>
+  packageUrl: {
+    type: string
+    qualifierKey: string
+    literal: string
+    neverRaw: [string, string][]
+    types: Record<string, { namespace?: PackageUrlStep[]; name?: PackageUrlStep[]; version?: PackageUrlStep[] }>
+  }
   statuses: string[]
   parts: string[]
   unknownType: string

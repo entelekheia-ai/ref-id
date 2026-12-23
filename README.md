@@ -99,7 +99,7 @@ New to the scheme? [Your first `ref:` identifiers](docs/tutorials/your-first-ide
 ten-minute walk through every call. The API is in the package README:
 [`packages/ref-id/`](packages/ref-id/README.md). The specification itself is
 [`spec/ref-id.json`](spec/); the reasoning behind each rule is in [`docs/explanation/`](docs/explanation/). The four implementations
-agree on every input the specification names; where their Package URL libraries differ is measured in
+agree on every input tested; what differs between languages and releases is in
 [Known differences between implementations](docs/reference/implementation-differences.md).
 
 ## Requirements

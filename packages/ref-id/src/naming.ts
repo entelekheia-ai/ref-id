@@ -6,6 +6,7 @@
 // order) is `spec.naming`, read here rather than restated.
 
 import { build } from "./build.ts"
+import { versionCut } from "./cut.ts"
 import { RefIdError } from "./errors.ts"
 import { pattern } from "./grammar.ts"
 import { parse } from "./parse.ts"
@@ -179,19 +180,12 @@ export function describe(identifier: string): Description | null {
   let subpath: string | undefined
   const versioned = Object.hasOwn(spec.dispatch, parsed.type) && spec.dispatch[parsed.type]!.versionTail === true
   if (versioned) {
-    let at = -1
-    for (let index = 1; index < locator.length; index += 1) {
-      if (locator[index] === "@" && locator[index - 1] !== "/") {
-        at = index
-        break
-      }
-    }
-    if (at >= 0) {
+    const cut = versionCut(locator)
+    if (cut) {
+      const { at, slash } = cut
       head = locator.slice(0, at)
-      const tail = locator.slice(at + 1)
-      const slash = tail.indexOf("/")
-      version = slash < 0 ? tail : tail.slice(0, slash)
-      subpath = slash < 0 ? undefined : tail.slice(slash + 1)
+      version = slash < 0 ? locator.slice(at + 1) : locator.slice(at + 1, slash)
+      subpath = slash < 0 ? undefined : locator.slice(slash + 1)
       if (version === "" || subpath === "") return null
     }
   }

@@ -133,10 +133,10 @@ fifth implementation beside Node, Rust, Swift and Python over every input the sp
 the first disagreement. `npm run build` additionally walks the emitted browser module graph and refuses it
 if any Node builtin — or anything resolving a path against a module's own location — survives into it.
 
-Runtime dependencies: `packageurl-js` and `@noble/hashes`, both pure JavaScript. No native modules.
+One runtime dependency: `@noble/hashes`, pure JavaScript. No native modules.
 
-`packageurl-js` decides whether a Package URL locator is valid and how its `canonical` field is spelled, and
-the Rust, Swift and Python implementations use other validators. Where they differ is measured in
+The specification decides whether a Package URL locator is valid and how its `canonical` field is spelled, so
+every implementation gives the same answer. What differs between languages and releases is in
 [Known differences between implementations](https://github.com/entelekheia-ai/ref-id/blob/main/docs/reference/implementation-differences.md).
 
 ## License

@@ -90,8 +90,8 @@ function specifiers(code) {
   for (const match of source.matchAll(/\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g)) {
     found.add(match[1])
   }
-  // CommonJS, followed for the same reason as the rest: `packageurl-js` is CJS, so a walk that reads
-  // only ESM syntax stopped at its `index.js` and never saw the fourteen modules it requires. It
+  // CommonJS, followed for the same reason as the rest: a dependency once was CJS, and a walk that read
+  // only ESM syntax stopped at its `index.js` and never saw the fourteen modules it required. It
   // reported a clean closure of 21 modules — a pass produced by not looking, which is the shape of
   // failure this whole file exists to refuse.
   for (const match of source.matchAll(/\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g)) {

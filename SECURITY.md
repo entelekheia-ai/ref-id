@@ -45,13 +45,9 @@ implementation:
 
 Out of scope:
 
-- vulnerabilities in a third-party dependency (`packageurl-js`, `@noble/hashes`, the `packageurl`
-  crate, `packageurl-python`) — report those to the dependency, and tell us if a fix here is needed;
+- vulnerabilities in a third-party dependency (such as `@noble/hashes`) — report those to the dependency, and tell us if a fix here is needed;
 - behaviour that requires the user to load a malicious specification file of their own
-  (`loadSpecFrom`);
-- the differences in the `canonical` field of a Package URL already measured in
-  [`docs/reference/implementation-differences.md`](docs/reference/implementation-differences.md),
-  which do not affect identity.
+  (`loadSpecFrom`).
 
 ## What happens after you report
 

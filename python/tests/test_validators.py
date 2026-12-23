@@ -59,10 +59,7 @@ def test_unknown_range_name_raises_spec_version_error(tmp_path: Path) -> None:
 
 
 class TestPackageUrlCanonicalUsesUppercasePercentEscapes:
-    """Security review finding 4: `packageurl-python`'s `to_string()` lowercases its percent-escapes
-    (`%2b`); the other three implementations agree on uppercase (`%2B`), so a canonical form this port
-    produces must be uppercased to match. Expected values taken from
-    `node --experimental-strip-types` against `packages/ref-id/src/index.ts` (2026-09-28)."""
+    """Security review finding 4: `packageUrl.steps` writes a percent-escape in uppercase hexadecimal."""
 
     def test_a_plus_in_a_package_name(self) -> None:
         result = ref_id.parse("ref:pkg:npm/a+b@1")
@@ -71,3 +68,28 @@ class TestPackageUrlCanonicalUsesUppercasePercentEscapes:
     def test_a_semicolon_and_equals_in_a_github_repository_path(self) -> None:
         result = ref_id.parse("ref:pkg:github/ggml-org/llama.cpp%3Bstate=none")
         assert result.canonical == "pkg:github/ggml-org/llama.cpp%3Bstate%3Dnone"
+
+
+def test_unknown_operation_name_raises_spec_version_error(tmp_path: Path) -> None:
+    document = _load_document()
+    document["packageUrl"]["types"]["pypi"]["name"].append({"op": "an-operation-this-package-does-not-know"})
+    spec = _reseal_and_load(tmp_path, document)
+    with pytest.raises(SpecVersionError):
+        assert_implemented(spec)
+
+
+@pytest.mark.parametrize(
+    "locator",
+    [
+        "npm/a\ud800@1",
+        "npm/a@1\udfff",
+        "npm/a\ud800/b@1",
+        "npm/a@1?k=\ud800",
+        "npm/a@1/b\ud800",
+    ],
+    ids=["name", "version", "namespace", "qualifier-value", "subpath"],
+)
+def test_a_lone_surrogate_in_a_locator_is_malformed_at_locator(locator: str) -> None:
+    """No vector can carry one: `packageUrl.failure`."""
+    result = ref_id.parse(f"ref:pkg:{locator}")
+    assert (result.status, result.part) == ("malformed", "locator")

@@ -137,8 +137,8 @@ One input per line on stdin, one JSON result per line on stdout — the same inv
 | Python | `uv run -q --directory python python tools/parse_lines.py --canonical` | `… tools/parse_lines.py --pairs` |
 
 Compare them the way the differential does: `delegated` and `nested` are shapes each implementation forms
-for itself and are left out, and so is a Package URL's validity verdict. A byte comparison of the whole
-line reports disagreements that are not there.
+for itself and are left out. Every other field must match, a Package URL's validity and canonical spelling
+included, because `packageUrl` in the specification decides both. A byte comparison of the whole line reports disagreements that are not there.
 
 ## Security risks of this repository
 

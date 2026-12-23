@@ -37,7 +37,7 @@ Two shapes of name fail, for opposite reasons:
 
 ## Nine types, read as nine ways an authority can exist
 
-The table in `the-ref-scheme.md`'s delegation section lists `pkg`, `folder`, `url`, `email`, `unknown`,
+The locator table in `the-ref-scheme.md` lists `pkg`, `folder`, `url`, `email`, `unknown`,
 `tel`, `isbn`, `gtin` and `ai-model` — nine entries, counted directly from `dispatch` in `spec/ref-id.json`.
 Reading them as nine categories of *thing* makes the set look arbitrary: a package next to a phone number
 next to a folder. Reading them as nine ways an authority can exist makes the set look closed:

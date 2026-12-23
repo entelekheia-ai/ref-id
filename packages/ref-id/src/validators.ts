@@ -2,31 +2,25 @@
 //
 // The one registry that maps a NAME the spec uses to behaviour: the owning validators (by
 // `dispatch.<type>.validator`), the ways a delegated string is formed (by `dispatch.<type>.delegate`),
-// the refinement range constraints (by `refinements.<key>.range`), and the policies this package
-// implements (`unknownKey`, `repeatedKey`). A validator or delegate name the spec uses and this file
-// does not know degrades to `uncovered`; a range or policy name it does not know is a version
-// mismatch and is refused loudly, because silently skipping a constraint is the drift the guardrail
+// the refinement range constraints (by `refinements.<key>.range`), the Package URL operations (by
+// `packageUrl.types.<type>.<part>.op`), and the policies this package implements (`unknownKey`,
+// `repeatedKey`). A validator or delegate name the spec uses and this file
+// does not know degrades to `uncovered`; a range, operation or policy name it does not know is a
+// version mismatch and is refused loudly, because silently skipping a constraint is the drift the guardrail
 // forbids.
 
-import { PackageURL } from "packageurl-js"
-import { FIELD, pattern } from "./grammar.ts"
-import { SpecVersionError, type RefIdSpec } from "./spec.ts"
+import { versionCut } from "./cut.ts"
+import { FIELD, PAIR, pattern } from "./grammar.ts"
+import { SpecVersionError, type PackageUrlStep, type RefIdSpec } from "./spec.ts"
 
 export type Validation = { ok: true; canonical?: string } | { ok: false }
 
 type DispatchEntry = RefIdSpec["dispatch"][string]
 
 const validators: Record<string, (spec: RefIdSpec, entry: DispatchEntry, delegated: string) => Validation> = {
-  "package-url": (_spec, _entry, delegated) => {
-    const { base, subpath } = splitSubpath(delegated)
-    try {
-      const purl = PackageURL.fromString(base)
-      if (subpath === undefined) return { ok: true, canonical: purl.toString() }
-      const withPath = new PackageURL(purl.type, purl.namespace, purl.name, purl.version, purl.qualifiers, subpath)
-      return { ok: true, canonical: withPath.toString() }
-    } catch {
-      return { ok: false }
-    }
+  "package-url": (spec, _entry, delegated) => {
+    const canonical = readPackageUrl(spec, delegated)
+    return canonical === undefined ? { ok: false } : { ok: true, canonical }
   },
   "declared-name": (spec, entry, delegated) => ({ ok: pattern(spec, entry.pattern ?? "").test(delegated) }),
   // A number whose shape is right and whose check digit is wrong is a typo, not an identifier — and it
@@ -37,25 +31,127 @@ const validators: Record<string, (spec: RefIdSpec, entry: DispatchEntry, delegat
   }),
 }
 
-/**
- * Where a Package URL locator stops being the package and starts being a path inside it.
- *
- * An `@` that opens a segment — preceded by `/`, or first in the string — belongs to a namespace and is
- * part of the name. An `@` inside a segment closes the name: the version runs from it to the next `/`,
- * and whatever follows that `/` is the subpath. Without a version there is no marker at all, so
- * `npm/a/b/c` stays a namespaced package and carries no subpath — a file inside a corpus nobody
- * versioned is named through `folder`, whose locator needs no such marker.
- *
- * The subpath leaves here as the Package URL's own `#subpath` component, which is what that component
- * means; the scheme's `#` is the declared name one level below the file and has no purl equivalent.
- */
-function splitSubpath(delegated: string): { base: string; subpath?: string } {
-  for (let index = 1; index < delegated.length; index += 1) {
-    if (delegated[index] !== "@" || delegated[index - 1] === "/") continue
-    const slash = delegated.indexOf("/", index)
-    return slash < 0 ? { base: delegated } : { base: delegated.slice(0, slash), subpath: delegated.slice(slash + 1) }
+/** `packageUrl.operations`, by the name `packageUrl.types` uses. */
+const operations: Record<string, (value: string, step: PackageUrlStep) => string> = {
+  lowercase: (value) => asciiLowercase(value),
+  collapse: (value, step) => {
+    const characters = new Set(step.characters)
+    let out = ""
+    let inRun = false
+    for (const character of value) {
+      const collapses = characters.has(character)
+      if (!collapses) out += character
+      else if (!inRun) out += step.to ?? ""
+      inRun = collapses
+    }
+    return out
+  },
+}
+
+/** A to Z only: the runtimes ship different Unicode tables, so the language's own folding is not the rule. */
+function asciiLowercase(value: string): string {
+  return value.replace(/[A-Z]+/g, (run) => run.toLowerCase())
+}
+
+/** A locator holding one of these has no UTF-8 encoding. */
+const LONE_SURROGATE = /\p{Surrogate}/u
+
+const encoder = new TextEncoder()
+
+/** A character of `literal` stays; every other octet of the UTF-8 is written `%XX`. */
+function percentEncode(literal: ReadonlySet<string>, value: string): string {
+  let out = ""
+  for (const octet of encoder.encode(value)) {
+    const character = String.fromCharCode(octet)
+    out += literal.has(character) ? character : `%${octet.toString(16).toUpperCase().padStart(2, "0")}`
   }
-  return { base: delegated }
+  return out
+}
+
+/** A segment a path reader would take for a move rather than a name. */
+function isDotSegment(segment: string): boolean {
+  return segment === "." || segment === ".."
+}
+
+/**
+ * The canonical spelling of a Package URL under `spec.packageUrl`, or `undefined` when the locator cannot
+ * be read. The steps are the specification's, in its order; every table and pattern is read from it.
+ */
+function readPackageUrl(spec: RefIdSpec, delegated: string): string | undefined {
+  const rules = spec.packageUrl
+  const typePattern = pattern(spec, rules.type)
+  const keyPattern = pattern(spec, rules.qualifierKey)
+  if (LONE_SURROGATE.test(delegated)) return undefined
+  const neverRaw = rules.neverRaw.map(([first, last]) => [Number.parseInt(first, 16), Number.parseInt(last, 16)] as const)
+  for (const character of delegated) {
+    const code = character.codePointAt(0) ?? 0
+    if (neverRaw.some(([first, last]) => first <= code && code <= last)) return undefined
+  }
+  // The delegated string is the type-prefixed one; the rule reads what follows the prefix.
+  const start = delegated.indexOf(FIELD) + 1
+  const locator = delegated.slice(start)
+
+  const cut = versionCut(locator)
+  const end = cut !== undefined && cut.slash >= 0 ? cut.slash : locator.length
+  const body = locator.slice(0, end)
+  const question = body.indexOf("?")
+  const pathEnd = question < 0 ? body.length : question
+  if (cut !== undefined && cut.at > pathEnd) return undefined
+  const rawVersion = cut === undefined ? undefined : body.slice(cut.at + 1, pathEnd)
+  if (rawVersion !== undefined && (rawVersion === "" || rawVersion.includes("@"))) return undefined
+
+  const remainder = body.slice(0, cut === undefined ? pathEnd : cut.at)
+  let from = 0
+  while (remainder[from] === "/") from += 1
+  const pieces = remainder.slice(from).split("/")
+  const rawType = pieces[0] ?? ""
+  const rawName = pieces.length < 2 ? "" : (pieces.at(-1) ?? "")
+  if (!typePattern.test(rawType) || rawName === "" || rawName.startsWith("@")) return undefined
+
+  try {
+    // `decodeURIComponent` is the strict reading: it throws on a `%` without two hexadecimal digits and on
+    // octets that are not well-formed UTF-8, overlong forms and encoded surrogates included.
+    let namespace = pieces.slice(1, -1).filter((segment) => segment !== "").map(decodeURIComponent)
+    let name = decodeURIComponent(rawName)
+    let version = rawVersion === undefined ? undefined : decodeURIComponent(rawVersion)
+    if (namespace.some((segment) => segment.includes("/") || isDotSegment(segment)) || isDotSegment(name)) return undefined
+
+    const qualifiers = new Map<string, string>()
+    for (const piece of question < 0 ? [] : body.slice(question + 1).split("&")) {
+      if (piece === "") continue
+      const equals = piece.indexOf(PAIR)
+      if (equals < 0 || !keyPattern.test(piece.slice(0, equals))) return undefined
+      const key = asciiLowercase(piece.slice(0, equals))
+      const value = decodeURIComponent(piece.slice(equals + 1))
+      if (value === "") continue
+      if (qualifiers.has(key)) return undefined
+      qualifiers.set(key, value)
+    }
+
+    const subpath = locator.slice(end + 1).split("/").filter((segment) => segment !== "")
+    if (subpath.some(isDotSegment)) return undefined
+
+    const type = asciiLowercase(rawType)
+    const row = Object.hasOwn(rules.types, type) ? rules.types[type] : undefined
+    const apply = (steps: PackageUrlStep[] | undefined, value: string): string =>
+      (steps ?? []).reduce((result, step) => operations[step.op]?.(result, step) ?? result, value)
+    namespace = namespace.map((segment) => apply(row?.namespace, segment))
+    name = apply(row?.name, name)
+    if (version !== undefined) version = apply(row?.version, version)
+
+    const literal = new Set(rules.literal)
+    const encode = (value: string): string => percentEncode(literal, value)
+    let out = `${delegated.slice(0, start)}${type}/${namespace.map((segment) => `${encode(segment)}/`).join("")}${encode(name)}`
+    if (version !== undefined) out += `@${encode(version)}`
+    if (qualifiers.size > 0) {
+      // The keys are ASCII, so the default order is their byte order.
+      out += `?${[...qualifiers.keys()].sort().map((key) => `${key}${PAIR}${encode(qualifiers.get(key) ?? "")}`).join("&")}`
+    }
+    if (subpath.length > 0) out += `#${subpath.map(encode).join("/")}`
+    return out
+  } catch {
+    return undefined
+  }
 }
 
 /**
@@ -99,7 +195,7 @@ const policies = { unknownKey: "carry-through", repeatedKey: "malformed" } as co
 
 const policiesChecked = new WeakSet<RefIdSpec>()
 
-/** Refuses a spec whose declared policies or range names are ones this package does not implement. */
+/** Refuses a spec whose declared policies, range names or operation names are ones this package does not implement. */
 export function assertImplemented(spec: RefIdSpec): void {
   if (policiesChecked.has(spec)) {
     return
@@ -122,6 +218,15 @@ export function assertImplemented(spec: RefIdSpec): void {
     }
     if (refinement.maximum !== undefined) {
       resolveMaximum(spec, refinement.maximum, key)
+    }
+  }
+  for (const [type, row] of Object.entries(spec.packageUrl.types)) {
+    for (const [field, steps] of Object.entries(row)) {
+      for (const { op } of steps) {
+        if (!Object.hasOwn(operations, op)) {
+          throw new SpecVersionError(`spec.packageUrl.types.${type}.${field} declares the operation ${JSON.stringify(op)}, which this package does not implement`)
+        }
+      }
     }
   }
   policiesChecked.add(spec)

@@ -150,17 +150,10 @@ private func readBack(_ identifier: String) -> Description? {
     let tail = dispatch?["versionTail"] as? Bool ?? false
     let bytes = Array(parsed.locator.utf8)
     let slash = UInt8(ascii: "/")
-    let at = UInt8(ascii: "@")
 
     if blockKey == "package" {
         guard tail else { return nil }
-        var atIndex: Int?
-        if bytes.count > 1 {
-            for index in 1..<bytes.count where bytes[index] == at && bytes[index - 1] != slash {
-                atIndex = index
-                break
-            }
-        }
+        let atIndex = firstCut(bytes)?.at
         let head = atIndex.map { bytes[..<$0] } ?? bytes[...]
         guard let cut = head.firstIndex(of: slash),
               let ecosystem = nonEmpty(head[..<cut]), let name = nonEmpty(head[(cut + 1)...]) else { return nil }

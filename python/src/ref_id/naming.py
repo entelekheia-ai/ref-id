@@ -26,6 +26,7 @@ from .types import (
     PackageFacts,
     Refusal,
 )
+from .validators import split_version
 
 __all__ = ["describe", "name"]
 
@@ -146,18 +147,6 @@ def name(input_: NameInput, /) -> NameResult:
     return Named(parts=parts, observations=tuple(code for code in observations if fired.get(code, False)))
 
 
-def _split_version(locator: str) -> tuple[str, str, str | None] | None:
-    """The first `@` at index >= 1 not preceded by `/`: (stem, version, subpath), or `None` without one."""
-    for index in range(1, len(locator)):
-        if locator[index] != "@" or locator[index - 1] == "/":
-            continue
-        slash = locator.find("/", index)
-        if slash < 0:
-            return locator[:index], locator[index + 1 :], None
-        return locator[:index], locator[index + 1 : slash], locator[slash + 1 :]
-    return None
-
-
 def _stands_for(described: Description) -> NameInput:
     """The input a `describe()` result stands for (`naming.describe.roundtrip`): each flag on exactly when its
     datum is present."""
@@ -204,7 +193,7 @@ def _read_back(identifier: str) -> Description | None:
     version: str | None = None
     subpath: str | None = None
     if version_tail:
-        split = _split_version(locator)
+        split = split_version(locator)
         stem = locator
         if split is not None:
             stem, version, subpath = split

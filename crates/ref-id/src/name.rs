@@ -121,7 +121,8 @@ pub fn name(input: &NameInput) -> NameResult {
 }
 
 /// The index of the first `@` at index 1 or later that is not preceded by `/` (the version marker).
-fn version_marker(locator: &str) -> Option<usize> {
+/// The one reading of that cut: `describe()` and the Package URL reader share it.
+pub(crate) fn version_marker(locator: &str) -> Option<usize> {
     let mut previous: Option<char> = None;
     for (index, c) in locator.char_indices() {
         if index >= 1 && c == '@' && previous != Some('/') {

@@ -6,9 +6,8 @@
 // implements. A validator or delegate name the spec uses and this file does not know degrades to
 // `uncovered`; a range or policy name it does not know is a version mismatch, refused loudly.
 //
-// Package URL: no maintained Swift library exists for the format, so the core grammar of purl-spec
-// (scheme, type, optional namespace, name, optional version, qualifiers and subpath) is validated
-// here — a declared exception to delegation, of the same kind as the SWHID pattern.
+// Package URL: the locator is read here, under the rule `spec.packageUrl` states. The steps and the
+// operations are code; every table and pattern they consult is read from the loaded specification.
 
 import Foundation
 
@@ -21,7 +20,7 @@ enum Validators {
     typealias Validator = (Spec, [String: Any], String) throws -> Validation
 
     static let validators: [String: Validator] = [
-        "package-url": { _, _, delegated in PackageURL.validate(delegated) },
+        "package-url": { spec, _, delegated in try PackageURL.validate(spec, delegated) },
         "declared-name": { spec, entry, delegated in
             let pattern = entry["pattern"] as? String ?? ""
             return Validation(ok: try Grammar.of(spec).pattern(pattern).matches(delegated), canonical: nil)
@@ -80,12 +79,35 @@ enum Validators {
         },
     ]
 
+    /// The operations `spec.packageUrl.types` may list, by name. Each takes the decoded piece and the
+    /// row entry that names it, which holds the operation's parameters.
+    static let operations: [String: (String, [String: Any]) -> String] = [
+        "lowercase": { value, _ in PackageURL.lowercaseASCII(value) },
+        "collapse": { value, parameters in
+            let characters = Set((parameters["characters"] as? String ?? "").unicodeScalars)
+            let replacement = (parameters["to"] as? String ?? "").unicodeScalars
+            var out = String.UnicodeScalarView()
+            var inRun = false
+            for scalar in value.unicodeScalars {
+                if characters.contains(scalar) {
+                    if !inRun { out.append(contentsOf: replacement) }
+                    inRun = true
+                } else {
+                    out.append(scalar)
+                    inRun = false
+                }
+            }
+            return String(out)
+        },
+    ]
+
     static let policies = (unknownKey: "carry-through", repeatedKey: "malformed")
 
     private static var checked = Set<ObjectIdentifier>()
     private static let lock = NSLock()
 
-    /// Refuses a spec whose declared policies or range names are ones this package does not implement.
+    /// Refuses a spec whose declared policies, range names or Package URL operation names are ones this
+    /// package does not implement.
     static func assertImplemented(_ spec: Spec) throws {
         lock.lock()
         defer { lock.unlock() }
@@ -102,6 +124,16 @@ enum Validators {
         for (key, refinement) in spec.dictionary("refinements") {
             if let range = (refinement as? [String: Any])?["range"] as? String, ranges[range] == nil {
                 throw RefIdError.specVersion("spec.refinements.\(key).range declares \"\(range)\", which this package does not implement")
+            }
+        }
+        for (type, row) in spec.dictionary("packageUrl", "types") {
+            for (component, list) in row as? [String: Any] ?? [:] {
+                for entry in list as? [[String: Any]] ?? [] {
+                    let name = entry["op"] as? String ?? ""
+                    if operations[name] == nil {
+                        throw RefIdError.specVersion("spec.packageUrl.types.\(type).\(component) names the operation \"\(name)\", which this package does not implement")
+                    }
+                }
             }
         }
         checked.insert(ObjectIdentifier(spec))
@@ -151,191 +183,194 @@ enum Validators {
     }
 }
 
-/// The purl-spec core grammar: `pkg:type/[namespace/]name[@version][?qualifiers][#subpath]`.
+/// The reading `spec.packageUrl.steps` states, in its order, one pass over each piece.
 ///
-/// No maintained Swift library exists for the format (see the file header), so both the validation and
-/// the canonical serialisation are this package's own — the declared exception, of the same kind as the
-/// SWHID pattern.
+/// Works on the locator's UTF-8 bytes: every delimiter is one ASCII byte, which never occurs inside the
+/// encoding of another code point, so a slice between two delimiters is well-formed text.
 enum PackageURL {
+    private static let prefix = "pkg:"
+    private static let at = UInt8(ascii: "@")
+    private static let slash = UInt8(ascii: "/")
+    private static let question = UInt8(ascii: "?")
+    private static let ampersand = UInt8(ascii: "&")
+    private static let equals = UInt8(ascii: "=")
+    private static let percent = UInt8(ascii: "%")
+    private static let hexDigits = Array("0123456789ABCDEF".utf8)
+
     private struct Parsed {
-        let type: String
-        let namespace: [String]
-        let name: String
-        let version: String?
-        let qualifiers: String?
-    }
-
-    /// Where a delegated `pkg:` string stops naming the package and starts being a path inside it.
-    ///
-    /// The same `@`-opens-a-segment rule as `Relations.split`, applied here to the whole `pkg:type/...`
-    /// string rather than to a bare locator: an `@` preceded by `/`, or first in the string, opens a
-    /// namespace segment and is part of the name; an `@` inside a segment closes the name and starts the
-    /// version, which runs to the next `/` — everything after that `/` is the subpath. No such `@`, or
-    /// one with nothing after it but the version, leaves the whole string as the base with no subpath.
-    ///
-    /// Walks `utf8` bytes, not `Character`s, for the same reason `Relations.split` does: `@` and `/` are
-    /// each one ASCII byte that never occurs as a continuation byte of another code point, so a byte scan
-    /// cannot mistake a combining mark for a boundary the way a grapheme-cluster walk can.
-    private static func splitSubpath(_ delegated: String) -> (base: String, subpath: String?) {
-        let bytes = Array(delegated.utf8)
-        let at = UInt8(ascii: "@")
-        let slash = UInt8(ascii: "/")
-        guard bytes.count > 1 else { return (delegated, nil) }
-        for index in 1..<bytes.count {
-            guard bytes[index] == at, bytes[index - 1] != slash else { continue }
-            guard let slashIndex = bytes[index...].firstIndex(of: slash) else { return (delegated, nil) }
-            let base = String(decoding: bytes[..<slashIndex], as: UTF8.self)
-            let subpath = String(decoding: bytes[(slashIndex + 1)...], as: UTF8.self)
-            return (base, subpath.isEmpty ? nil : subpath)
-        }
-        return (delegated, nil)
-    }
-
-    private static let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
-
-    private static func percentEncode(_ segment: String) -> String {
-        segment.addingPercentEncoding(withAllowedCharacters: unreserved) ?? segment
-    }
-
-    /// The version component's own unencoded set: `encodeURIComponent`'s unreserved characters
-    /// (letters, digits, `-._~!*'()`) plus `:` and `+`, which the reference validator (`packageurl-js`'s
-    /// `encodeVersion`) encodes and then restores to their literal spelling rather than leaving alone
-    /// from the start — the net effect is the same set of literal survivors, so it is expressed directly
-    /// here instead of as an encode-then-restore pass.
-    private static let unreservedVersion = CharacterSet(
-        charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!*'():+"
-    )
-
-    private static func percentEncodeVersion(_ segment: String) -> String {
-        segment.addingPercentEncoding(withAllowedCharacters: unreservedVersion) ?? segment
-    }
-
-    /// The subpath's own canonical form: `.`/`..`/empty segments dropped, each remaining segment
-    /// percent-encoded — purl-spec's subpath rule. `nil` when nothing survives the filter.
-    private static func encodeSubpath(_ subpath: String) -> String? {
-        let segments = subpath.split(byScalar: "/", omittingEmpty: true)
-            .filter { $0 != "." && $0 != ".." }
-        guard !segments.isEmpty else { return nil }
-        return segments.map(percentEncode).joined(separator: "/")
-    }
-
-    private static func parse(_ purl: String) -> Parsed? {
-        guard purl.hasPrefix("pkg:") else { return nil }
-        // Every delimiter search below is by Unicode scalar, for the reason `Bytes.swift` gives.
-        var rest = String(purl.dropFirst(4))
-        var qualifiers: String?
-        if let (before, query) = rest.splitOnce(byScalar: "?") {
-            rest = before
-            for pair in query.split(byScalar: "&", omittingEmpty: false) {
-                guard let (key, _) = pair.splitOnce(byScalar: "="), !key.isEmpty else { return nil }
-            }
-            qualifiers = query
-        }
-        while rest.unicodeScalars.first == "/" { rest = String(Substring(rest.unicodeScalars.dropFirst())) }
-        guard let (type, remainder) = rest.splitOnce(byScalar: "/") else { return nil }
-        guard let first = type.first, first.isASCII, first.isLetter,
-              type.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "+" || $0 == "-") }) else { return nil }
-        // The version is the `@` inside the LAST segment (the name); an `@` in a namespace segment — an npm
-        // scope written unencoded, which the reference validators accept — is not a version separator.
-        var segments = remainder.split(byScalar: "/", omittingEmpty: false)
-        guard var name = segments.popLast() else { return nil }
+        var type: String
+        var namespace: [String]
+        var name: String
         var version: String?
-        if let (before, tail) = name.splitOnce(byScalar: "@") {
-            guard !tail.isEmpty else { return nil }
-            version = tail
-            name = before
+        var qualifiers: [(key: String, value: String)]
+        var subpath: [String]
+    }
+
+    /// Validates a delegated `pkg:` string and, when it can be read, gives its canonical spelling.
+    static func validate(_ spec: Spec, _ delegated: String) throws -> Validation {
+        let grammar = try Grammar.of(spec)
+        let typePattern = try grammar.pattern(spec.string("packageUrl", "type"))
+        let keyPattern = try grammar.pattern(spec.string("packageUrl", "qualifierKey"))
+        guard delegated.hasBytePrefix(prefix), !holdsNeverRaw(spec, delegated),
+              var parsed = read(Array(delegated.utf8.dropFirst(prefix.utf8.count)), typePattern, keyPattern) else {
+            return Validation(ok: false, canonical: nil)
         }
-        guard !name.isEmpty else { return nil }
-        return Parsed(type: type, namespace: segments, name: name, version: version, qualifiers: qualifiers)
+        normalise(spec, &parsed)
+        return Validation(ok: true, canonical: write(spec, parsed))
     }
 
-    /// Percent-encoding is applied to the decoded value, never to whatever spelling arrived.
-    ///
-    /// Encoding an already-encoded segment turns `%40acme` into `%2540acme`, a different name — so the
-    /// segment is decoded first and the operation becomes idempotent, which is what lets two spellings
-    /// of one package reach the same canonical form. A segment that is not valid encoding decodes to
-    /// nothing, and is then passed through as written rather than mangled.
-    private static func reEncode(_ segment: String) -> String {
-        percentEncode(segment.removingPercentEncoding ?? segment)
-    }
-
-    /// The version component's re-encode pass, using `unreservedVersion` rather than `unreserved`: the
-    /// reference validator lets a version keep `:` and `+` literal, and encodes everything else that
-    /// `reEncode` would also encode, plus `=`, `/`, `#`, `?`, `@`, `%`, `&` and space.
-    private static func reEncodeVersion(_ segment: String) -> String {
-        percentEncodeVersion(segment.removingPercentEncoding ?? segment)
-    }
-
-    /// The canonical spelling of a Package URL, per the specification's own normalisation rules.
-    ///
-    /// Three of them are not cosmetic, because two systems comparing identifiers by canonical form must
-    /// agree or they disagree about whether two ids name one thing: the type is lower-cased, every
-    /// name segment is encoded from its decoded value, and qualifiers are ordered by key. The reference
-    /// implementation and the Rust port get all three from their purl libraries; this port has no
-    /// maintained library to get them from, so they are written here and bound by vectors.
-    private static func serialise(_ parsed: Parsed) -> String {
-        var out = "pkg:" + parsed.type.lowercased() + "/"
-        if !parsed.namespace.isEmpty {
-            out += parsed.namespace.map(reEncode).joined(separator: "/") + "/"
+    /// Whether the text holds a character of `spec.packageUrl.neverRaw`, ranges of code points in hexadecimal.
+    private static func holdsNeverRaw(_ spec: Spec, _ text: String) -> Bool {
+        let declared = spec.dictionary("packageUrl")["neverRaw"] as? [[String]] ?? []
+        let ranges = declared.compactMap { range -> ClosedRange<UInt32>? in
+            guard range.count == 2, let first = UInt32(range[0], radix: 16), let last = UInt32(range[1], radix: 16), first <= last else { return nil }
+            return first...last
         }
-        out += reEncode(parsed.name)
-        if let version = parsed.version { out += "@" + reEncodeVersion(version) }
-        if let qualifiers = parsed.qualifiers, !qualifiers.isEmpty {
-            let ordered = qualifiers
-                .split(separator: "&", omittingEmptySubsequences: true)
-                .sorted { left, right in
-                    let key = { (pair: Substring) in pair.split(separator: "=", maxSplits: 1).first ?? pair }
-                    return key(left).lexicographicallyPrecedes(key(right))
-                }
-                .joined(separator: "&")
-            out += "?" + ordered
-        }
-        return out
+        return text.unicodeScalars.contains { scalar in ranges.contains { $0.contains(scalar.value) } }
     }
 
-    /// Uppercases the two hex digits of every `%XX` percent-escape in an already-built canonical string.
-    ///
-    /// The reference validator's canonical form always spells a percent-escape with uppercase hex — RFC
-    /// 3986's own canonical form — but this port's qualifier serialisation reorders the qualifier string
-    /// byte for byte rather than decoding and re-encoding each value (`serialise` above), so whatever hex
-    /// case a caller's `k=1%3bvalue` arrived with survives unless normalised here as a final pass. Walks
-    /// `utf8` bytes, not `Character`s, for the reason every other scan in this file gives: `%` and a hex
-    /// digit are each one ASCII byte that never occurs as a continuation byte of another code point.
-    private static func uppercasingPercentEscapes(_ canonical: String) -> String {
-        var bytes = Array(canonical.utf8)
-        let percent = UInt8(ascii: "%")
-        var index = 0
-        while index + 2 < bytes.count {
-            if bytes[index] == percent, isHexDigit(bytes[index + 1]), isHexDigit(bytes[index + 2]) {
-                bytes[index + 1] = uppercasedHexDigit(bytes[index + 1])
-                bytes[index + 2] = uppercasedHexDigit(bytes[index + 2])
+    private static func read(_ locator: [UInt8], _ typePattern: Regex<AnyRegexOutput>, _ keyPattern: Regex<AnyRegexOutput>) -> Parsed? {
+        // the subpath, then the qualifiers
+        let cut = firstCut(locator)
+        let package = locator[..<(cut?.slash ?? locator.endIndex)]
+        let query = package.firstIndex(of: question)
+        var remainder = package[..<(query ?? package.endIndex)]
+
+        // the version
+        var rawVersion: ArraySlice<UInt8>?
+        if let cut {
+            if let query, cut.at > query { return nil }
+            let tail = remainder[(cut.at + 1)...]
+            if tail.isEmpty || tail.contains(at) { return nil }
+            rawVersion = tail
+            remainder = remainder[..<cut.at]
+        }
+
+        // type, namespace and name
+        let path = remainder.drop(while: { $0 == slash })
+        guard let typeEnd = path.firstIndex(of: slash) else { return nil }
+        let type = String(decoding: path[..<typeEnd], as: UTF8.self)
+        guard typePattern.matches(type) else { return nil }
+        var segments = path[(typeEnd + 1)...].split(separator: slash, omittingEmptySubsequences: false)
+        guard let rawName = segments.popLast(), !rawName.isEmpty, rawName.first != at else { return nil }
+
+        var namespace: [String] = []
+        for raw in segments where !raw.isEmpty {
+            guard let segment = decode(raw), !segment.utf8.contains(slash), !isDotSegment(segment.utf8) else { return nil }
+            namespace.append(segment)
+        }
+        guard let name = decode(rawName), !isDotSegment(name.utf8) else { return nil }
+        var version: String?
+        if let rawVersion {
+            guard let decoded = decode(rawVersion) else { return nil }
+            version = decoded
+        }
+
+        var qualifiers: [(key: String, value: String)] = []
+        if let query {
+            var seen = Set<[UInt8]>()
+            for piece in package[(query + 1)...].split(separator: ampersand, omittingEmptySubsequences: true) {
+                guard let separator = piece.firstIndex(of: equals) else { return nil }
+                let key = String(decoding: piece[..<separator], as: UTF8.self)
+                guard keyPattern.matches(key), let value = decode(piece[(separator + 1)...]) else { return nil }
+                if value.utf8.isEmpty { continue }
+                let folded = lowercaseASCII(key)
+                guard seen.insert(Array(folded.utf8)).inserted else { return nil }
+                qualifiers.append((key: folded, value: value))
+            }
+        }
+
+        var subpath: [String] = []
+        if let slashIndex = cut?.slash {
+            for segment in locator[(slashIndex + 1)...].split(separator: slash, omittingEmptySubsequences: true) {
+                if isDotSegment(segment) { return nil }
+                subpath.append(String(decoding: segment, as: UTF8.self))
+            }
+        }
+        return Parsed(type: type, namespace: namespace, name: name, version: version, qualifiers: qualifiers, subpath: subpath)
+    }
+
+    private static func isDotSegment<Bytes: Collection>(_ bytes: Bytes) -> Bool where Bytes.Element == UInt8 {
+        bytes.elementsEqual(".".utf8) || bytes.elementsEqual("..".utf8)
+    }
+
+    /// One percent-decoding pass, strict: `nil` for a `%` that does not begin two hexadecimal digits, and
+    /// for octets that are not well-formed UTF-8. Decoding repairs what is ill-formed, so the text is
+    /// well-formed exactly when it gives the same octets back.
+    private static func decode(_ raw: ArraySlice<UInt8>) -> String? {
+        var octets: [UInt8] = []
+        octets.reserveCapacity(raw.count)
+        var index = raw.startIndex
+        while index < raw.endIndex {
+            if raw[index] == percent {
+                guard raw.endIndex - index > 2, let high = hexValue(raw[index + 1]), let low = hexValue(raw[index + 2]) else { return nil }
+                octets.append(high << 4 | low)
                 index += 3
             } else {
+                octets.append(raw[index])
                 index += 1
             }
         }
-        return String(decoding: bytes, as: UTF8.self)
+        let text = String(decoding: octets, as: UTF8.self)
+        return text.utf8.elementsEqual(octets) ? text : nil
     }
 
-    private static func isHexDigit(_ byte: UInt8) -> Bool {
-        (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte)
-            || (UInt8(ascii: "a")...UInt8(ascii: "f")).contains(byte)
-            || (UInt8(ascii: "A")...UInt8(ascii: "F")).contains(byte)
-    }
-
-    private static func uppercasedHexDigit(_ byte: UInt8) -> UInt8 {
-        (UInt8(ascii: "a")...UInt8(ascii: "f")).contains(byte) ? byte - 32 : byte
-    }
-
-    /// Validates a delegated `pkg:` string and, when it is valid, its canonical spelling — the subpath
-    /// carried as the Package URL's own `#subpath` component, never left inline after the version.
-    static func validate(_ delegated: String) -> Validation {
-        let (base, subpath) = splitSubpath(delegated)
-        guard let parsed = parse(base) else { return Validation(ok: false, canonical: nil) }
-        var canonical = serialise(parsed)
-        if let subpath, let encoded = encodeSubpath(subpath) {
-            canonical += "#" + encoded
+    private static func hexValue(_ byte: UInt8) -> UInt8? {
+        switch byte {
+        case UInt8(ascii: "0")...UInt8(ascii: "9"): return byte - UInt8(ascii: "0")
+        case UInt8(ascii: "a")...UInt8(ascii: "f"): return byte - UInt8(ascii: "a") + 10
+        case UInt8(ascii: "A")...UInt8(ascii: "F"): return byte - UInt8(ascii: "A") + 10
+        default: return nil
         }
-        return Validation(ok: true, canonical: uppercasingPercentEscapes(canonical))
+    }
+
+    /// A to Z only: `String.lowercased()` follows the runtime's Unicode tables.
+    static func lowercaseASCII(_ value: String) -> String {
+        String(decoding: value.utf8.map { (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains($0) ? $0 + 32 : $0 }, as: UTF8.self)
+    }
+
+    /// Applies what `spec.packageUrl.types` lists for the type, which is lowercased first.
+    private static func normalise(_ spec: Spec, _ parsed: inout Parsed) {
+        parsed.type = lowercaseASCII(parsed.type)
+        let row = spec.dictionary("packageUrl", "types")[parsed.type] as? [String: Any] ?? [:]
+        func apply(_ component: String, _ value: String) -> String {
+            (row[component] as? [[String: Any]] ?? []).reduce(value) { current, entry in
+                Validators.operations[entry["op"] as? String ?? ""]?(current, entry) ?? current
+            }
+        }
+        parsed.namespace = parsed.namespace.map { apply("namespace", $0) }
+        parsed.name = apply("name", parsed.name)
+        parsed.version = parsed.version.map { apply("version", $0) }
+    }
+
+    private static func write(_ spec: Spec, _ parsed: Parsed) -> String {
+        let literal = Set(spec.string("packageUrl", "literal").unicodeScalars)
+        func encode(_ value: String) -> String {
+            var out: [UInt8] = []
+            for scalar in value.unicodeScalars {
+                let bytes = String(scalar).utf8
+                if literal.contains(scalar) {
+                    out.append(contentsOf: bytes)
+                } else {
+                    for byte in bytes {
+                        out.append(percent)
+                        out.append(hexDigits[Int(byte >> 4)])
+                        out.append(hexDigits[Int(byte & 0x0F)])
+                    }
+                }
+            }
+            return String(decoding: out, as: UTF8.self)
+        }
+
+        var out = prefix + parsed.type + "/"
+        for segment in parsed.namespace { out += encode(segment) + "/" }
+        out += encode(parsed.name)
+        if let version = parsed.version { out += "@" + encode(version) }
+        if !parsed.qualifiers.isEmpty {
+            let ordered = parsed.qualifiers.sorted { $0.key.utf8.lexicographicallyPrecedes($1.key.utf8) }
+            out += "?" + ordered.map { $0.key + "=" + encode($0.value) }.joined(separator: "&")
+        }
+        if !parsed.subpath.isEmpty { out += "#" + parsed.subpath.map(encode).joined(separator: "/") }
+        return out
     }
 }

@@ -285,9 +285,9 @@ Registering one is five things, in this order:
 3. **Add the `dispatch.<type>` entry** to `spec/ref-id.json`. The registered entries draw on seven fields
    in total, and `cover` prints that list from the live specification rather than from this page. Three
    are carried by every entry: `locator`, `validator` and `delegate`. A `verbatim` delegate also carries
-   `pattern`, and a delegating one carries neither `pattern` nor `declaredBy`, because the owning format
-   holds both. `declaredBy` says who declares the name, `corpus` says what lives under the type, and
-   `reference` points at the grammar the validator delegates to — or, where none is published, at the
+   `pattern`, and a delegating one carries neither `pattern` nor `declaredBy`, because `packageUrl`
+   holds the rule. `declaredBy` says who declares the name, `corpus` says what lives under the type, and
+   `reference` points at the grammar the validator follows — or, where none is published, at the
    survey that established there is none. Seven of the nine registered entries carry `reference`.
 4. **Add conformance vectors** that bind the new grammar, including the inputs it must refuse.
 5. **Reseal the specification** with `node scripts/seal-spec.mjs`. The package embeds the digest of the
