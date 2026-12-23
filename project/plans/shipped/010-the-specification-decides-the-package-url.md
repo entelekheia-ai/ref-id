@@ -16,7 +16,7 @@ vibe-ops-template: plan@3
 
 | Field | Value |
 |---|---|
-| Status | In Progress |
+| Status | Shipped |
 | Created | 2026-12-22 |
 | Author | Danilo Borges |
 | Depends on | Plan-009 (its branch carries specification 1.7.0; implementation starts after it reaches `main`) |
@@ -232,7 +232,7 @@ The changeset lists them.
   `docs/reference/the-ref-scheme.md`, the package READMEs, `AGENTS.md`,
   `.agents/rules/repo-guardrails.md`, and one changeset naming every identifier shape that becomes
   `malformed`. Main loop.
-- [ ] Run `/vibe-ops:close-plan` — retrospective against the goals, the demotion check, the tracking
+- [x] Run `/vibe-ops:close-plan` — retrospective against the goals, the demotion check, the tracking
       issues closed. The plan file itself is kept.
 
 Tracks 2–5 depend on Track 1 and run in parallel on disjoint files. The `python-conformance` gate runs at
