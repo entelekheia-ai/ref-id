@@ -103,7 +103,7 @@ dependencies = [
 
 [[package]]
 name = "ref-id"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "regex",
  "serde_json",
