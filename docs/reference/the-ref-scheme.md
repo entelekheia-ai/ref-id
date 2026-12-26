@@ -568,7 +568,14 @@ from the results and agree with the `comparison` group wherever the two groups h
 **`verdict` reads `relate` and says what a difference means.** It returns an identity axis — `same`,
 `covers`, `coveredBy`, `distinct` or `undetermined` — a content axis — `same`, `different` or
 `unknown`, read from `state=` — and `decidedBy`, the members of the `relate` result that fixed each
-one. The rule is `comparison.verdict.rule` in five steps:
+one.
+
+The content axis answers `different` only for two values that can be compared: the same text up to the last
+colon, and the same length. Everything else that is not equal is `unknown` — a commit beside its
+abbreviation, `sha256:` beside `blake3:`, a SWHID beside a `git:` name — and so is any pair holding
+`state=none`, two of them included, because `none` records that nobody captured the state.
+
+The identity axis is `comparison.verdict.rule` in five steps:
 
 1. A differing type, version, locator stem, locator version or fragment path makes identity `distinct`.
 2. A location qualifier present on both sides with different values decides by its declared conflict:
@@ -587,6 +594,8 @@ verdict(…/guide.md;path=~/a, …/guide.md;path=~/b;origin=https://github.com/a
   → identity: undetermined   (a path conflict beside an origin= is two clones, not two things)
 verdict(…/guide.md;state=sha256:aa…, …/manual.md;state=sha256:aa…)
   → identity: distinct   content: same   — one content under two names
+verdict(…/guide.md;state=git:8f3b0c2, …/guide.md;state=git:8f3b0c2d4e5f60718293a4b5c6d7e8f90a1b2c3d)
+  → identity: same   content: unknown   — only the repository can expand the abbreviation
 ```
 
 `covers(a, b)` holds exactly when `verdict(a, b)` is `same` or `covers` and every `state=` the first
