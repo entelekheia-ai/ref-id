@@ -13,7 +13,7 @@
  *   rust   the `pub use` and `pub fn` items of `crates/ref-id/src/lib.rs`, read by tree-sitter-rust through
  *          web-tree-sitter (WebAssembly, nothing built natively). Stable rustdoc emits no JSON, so the
  *          compiler's own listing is not available here without unstable flags.
- *   swift  the symbol graph the compiler emits for the `RefId` target, its list of every public symbol. Needs macOS and
+ *   swift  the symbol graph the compiler emits for the `RefId` target, its list of every public symbol. Needs
  *          a build, so it runs where the Swift toolchain is.
  *
  * A public function no method declares, that `x-extensions` does not list for the language, and that no

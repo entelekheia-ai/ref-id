@@ -34,7 +34,7 @@ public final class Spec: @unchecked Sendable {
     /// (irrelevant on the 64-bit platforms this package targets, but the type says what is guaranteed).
     func int64(_ path: String...) -> Int64 { (value(path) as? NSNumber)?.int64Value ?? 0 }
     func bool(_ path: String...) -> Bool {
-        guard let number = value(path) as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return false }
+        guard let number = value(path) as? NSNumber, isBoolean(number) else { return false }
         return number.boolValue
     }
     func strings(_ path: String...) -> [String] { value(path) as? [String] ?? [] }
