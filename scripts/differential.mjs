@@ -178,8 +178,8 @@ const pairLines = pairs.flatMap(([a, b]) => [a, b])
 // **Every run starts as soon as its own port can, and all are compared afterwards, in row order.** The
 // interpreted ports start at once; a compiled one starts when its build finishes, while the others run.
 // The slow pair passes are split into one slice per core, each slice a separate process, and their rows
-// joined back in order. At most one run per core is live at a time, since the macOS runner has few
-// cores and an unbounded start made the job slower there. None of this changes a verdict: every row is
+// joined back in order. At most one run per core is live at a time, since a CI runner has few
+// cores and an unbounded start made the job slower on one. None of this changes a verdict: every row is
 // still judged against row 0, which is still the reference whether or not it finished first.
 const slots = availableParallelism()
 const limited = limiter(slots)

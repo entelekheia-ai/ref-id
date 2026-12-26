@@ -35,7 +35,7 @@ subagent is a Markdown file under `.claude/agents/`.
 |---|---|
 | the TypeScript reference, the gates, the differential | Node.js 22 or later, then `npm ci` at the root |
 | the Rust port | Rust stable (`cargo`) |
-| the Swift port | Swift 5.9 or later on macOS 13 or later; Command Line Tools are enough |
+| the Swift port | Swift 5.9 or later on macOS 13 or later, where Command Line Tools are enough, or on Linux (tested with 6.4) |
 | the Python port | [`uv`](https://docs.astral.sh/uv/); Python 3.11 or later |
 | the grammar runner | Perl 5 with its core modules, which macOS and most Linux distributions ship |
 
@@ -61,8 +61,8 @@ npm run test:differential                         # all five implementations aga
 ```
 
 The differential runs every implementation over every input the specification names and over every pair
-of them, so it needs the four toolchains above. CI runs it on macOS, the one runner where all of them are
-present.
+of them, so it needs the four toolchains above. CI runs it on a Linux
+runner that ships all of them, and runs the Swift port on macOS too when that port changes.
 
 ## Pull requests
 

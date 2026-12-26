@@ -6,11 +6,12 @@
 # digest, and an edit that reseals nothing is refused by the loader rather than by a vector — which shows
 # up here as `npm test`, and showed up nowhere at all while this workflow did not exist.
 #
-# Two jobs, because each job pays its own setup and is billed rounded up to the minute, and a macOS minute
-# costs ten Linux ones: everything that runs on Linux runs in one job, and the macOS job carries only what
-# needs Swift — the conformance runner and the differential, which share one Swift build. The conformance
-# runner is the only thing that exercises the Swift port's vectors; it is an executable rather than a test
-# target on purpose (see Package.swift): it runs on a toolchain with no XCTest.
+# Two jobs, both on Linux: one runs each suite that needs no Swift, the other everything that shares one
+# Swift build — the differential, the public surface and the conformance runner. macOS runners can stay
+# unassigned until GitHub cancels the job, so no gate here waits for one; Apple's own Foundation and Regex
+# are covered by `swift-macos.yml`, which runs only when the Swift port or the specification changes. The
+# conformance runner is the only thing that exercises the Swift port's vectors; it is an executable rather
+# than a test target on purpose (see Package.swift): it runs on a toolchain with no XCTest.
 name: gates
 on:
   pull_request:
@@ -100,13 +101,14 @@ jobs:
           uv run --locked mypy --strict src tests
           uv run --locked ruff check
 
-  # The only job where every implementation can run, because Swift needs macOS and the differential
-  # needs them all on one machine; the Swift conformance runner rides along on its build. Each suite proves its own implementation agrees with the
+  # The only job where every implementation runs, because the differential needs them all on one machine;
+  # the runner image ships Swift, and the conformance runner rides along on its build. Each suite proves its own implementation agrees with the
   # specification; none of them proves the four agree with *each other*, and a field no vector
   # constrains can be decided three ways with every suite green — which is what happened to Package URL
   # canonicalisation for as long as the line protocol dropped that field.
   differential:
-    runs-on: macos-latest
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
