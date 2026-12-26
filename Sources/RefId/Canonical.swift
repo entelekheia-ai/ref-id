@@ -25,7 +25,7 @@ enum Canonical {
         case is NSNull:
             out += "null"
         case let number as NSNumber:
-            if CFGetTypeID(number) == CFBooleanGetTypeID() {
+            if isBoolean(number) {
                 out += number.boolValue ? "true" : "false"
             } else if let integer = integerValue(number, maximum: maximum) {
                 out += String(integer)
@@ -58,7 +58,7 @@ enum Canonical {
     /// The Objective-C type-encoding letters `NSNumber.objCType` reports for an unsigned integral
     /// storage type (`unsigned char`, `unsigned int`, `unsigned short`, `unsigned long`, `unsigned long
     /// long`). Distinct from `"c"` (signed/plain `char`, the encoding `Bool` also produces — handled
-    /// separately, above, via the `CFBoolean` check).
+    /// separately, above, by `isBoolean`).
     private static let unsignedObjCTypes: Set<Character> = ["C", "I", "S", "L", "Q"]
 
     /// An NSNumber that JSONSerialization parsed from an integer literal; a non-integral value, one
@@ -111,4 +111,15 @@ enum Canonical {
         out += "\""
         return out
     }
+}
+
+/// Whether an `NSNumber` holds a JSON boolean rather than a number: `JSONSerialization` reads `1` and `true`
+/// into the same class. Apple's Foundation tells them apart by Core Foundation type; the one on Linux exports
+/// no Core Foundation, and there only a boolean has a storage type of one signed byte.
+func isBoolean(_ number: NSNumber) -> Bool {
+    #if canImport(Darwin)
+    return CFGetTypeID(number) == CFBooleanGetTypeID()
+    #else
+    return ["c", "B"].contains(String(cString: number.objCType))
+    #endif
 }

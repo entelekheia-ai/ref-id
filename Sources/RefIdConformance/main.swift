@@ -115,7 +115,7 @@ func jsonBool(_ value: Any?) -> Bool? {
     #if canImport(Darwin)
     return CFGetTypeID(number) == CFBooleanGetTypeID() ? number.boolValue : nil
     #else
-    return value is Bool ? number.boolValue : nil
+    return ["c", "B"].contains(String(cString: number.objCType)) ? number.boolValue : nil
     #endif
 }
 
