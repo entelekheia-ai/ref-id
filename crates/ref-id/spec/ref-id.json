@@ -8179,6 +8179,44 @@
       }
      }
     }
+   },
+   {
+    "name": "state=none is a declaration and not an omission, so two local paths stay undetermined",
+    "a": "ref:folder:site;path=~/a;state=none",
+    "b": "ref:folder:site;path=~/b",
+    "expect": {
+     "verdict": {
+      "identity": "undetermined",
+      "content": "unknown",
+      "decidedBy": {
+       "identity": [
+        "qualifiers.path"
+       ],
+       "content": [
+        "qualifiers.state"
+       ]
+      }
+     }
+    }
+   },
+   {
+    "name": "two local paths that both declare state=none stay undetermined",
+    "a": "ref:folder:site;path=~/a;state=none",
+    "b": "ref:folder:site;path=~/b;state=none",
+    "expect": {
+     "verdict": {
+      "identity": "undetermined",
+      "content": "unknown",
+      "decidedBy": {
+       "identity": [
+        "qualifiers.path"
+       ],
+       "content": [
+        "qualifiers.state"
+       ]
+      }
+     }
+    }
    }
   ],
   "canonicalisation": [

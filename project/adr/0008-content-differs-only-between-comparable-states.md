@@ -16,7 +16,7 @@ vibe-ops-template: adr@2
 
 | Field | Value |
 |---|---|
-| Status | Proposed |
+| Status | Accepted |
 | Date | 2026-12-25 |
 | Deciders | Danilo Borges |
 
@@ -45,6 +45,10 @@ the pair `unknown`, equal or not. Every other unequal pair is `unknown`.
 This refines the content axis of ADR-0006. Its identity axis, and its decision that location is a hint and
 never identity, stand as decided.
 
+`none` stays a declared value on the identity axis. It is a declaration that nobody captured the state, which
+is not the same as leaving `state=` out. Two local paths that differ are `distinct` when neither side declares
+`origin=` or `state=`, and `undetermined` when one of them declares `state=none`.
+
 The rule assumes that both names come from one object format. Two names of 40 digits or fewer can in principle
 come from two formats of one repository, and the rule still answers `different`.
 
@@ -59,6 +63,8 @@ come from two formats of one repository, and the rule still answers `different`.
   later without contradicting this decision. Not taken.
 - **Option D (chosen) — one test for every form** — no table per form; it answers `unknown` for some pairs a
   repository could settle.
+- **Read `none` as an absent `state=` on the identity axis too** — one meaning on both axes; it would erase the
+  difference between a declared null and an omission, and answer `distinct` where nobody can know. Rejected.
 
 ## Consequences
 
