@@ -429,7 +429,7 @@ two sides **MUST NOT** trade contents.
 
 | Qualifier | Points at | Declared form | Undeclared form |
 |---|---|---|---|
-| `state` | the captured state of the thing — which bytes, never when | — | a SWHID; `git:<commit>` (7–40 hex); a content hash, `sha256:…` or `blake3:…`; or the literal `none` |
+| `state` | the captured state of the thing — which bytes, never when | — | a SWHID; `git:<commit>` (7–40 hex, or the 64 of a sha256 repository); a content hash, `sha256:…` or `blake3:…`; or the literal `none` |
 | `by` | the instrument that produced the reading | `ref:…` | `sha256:…` |
 | `over` | the population that was read | `ref:…` | `sha256:…`; or the literal `unknown` — the declared level for a population nobody established. Deliberately not `none`, which `state` uses: a state cannot be empty, so `none` is unambiguous there, while a population over zero members is a real and different thing from a population nobody recorded |
 | `when` | the moment the reading was taken | — | an RFC 3339 timestamp in UTC, `2026-08-12T18:55:27.811Z`; an offset is malformed |
@@ -816,7 +816,7 @@ The file declares two identities and one digest, and they do different jobs.
 | Field | Today | Versions |
 |---|---|---|
 | `scheme` | `ref` | the URI scheme every identifier starts with |
-| `specVersion` | `1.8.0` | **the document** — its tables, its vectors, its canonicalisation |
+| `specVersion` | `1.9.0` | **the document** — its tables, its vectors, its canonicalisation |
 | `version.supported` | `[1]` | **the identifier** — which version slots this document defines |
 
 A consumer pins against `specVersion`. The two numbers move independently: an addition through an extension

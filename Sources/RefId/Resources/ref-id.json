@@ -1,5 +1,5 @@
 {
- "specVersion": "1.8.0",
+ "specVersion": "1.9.0",
  "scheme": "ref",
  "grammar": {
   "dialect": "ecmascript-2018",
@@ -482,8 +482,8 @@
    "digest": true
   },
   "git": {
-   "pattern": "^git:[0-9a-f]{7,40}$",
-   "reference": "a commit object name, abbreviated or full — a freeze the repository can resolve, weaker than a SWHID only in that it names no archive"
+   "pattern": "^git:(?:[0-9a-f]{7,40}|[0-9a-f]{64})$",
+   "reference": "a commit object name: 7 to 40 digits, abbreviated or whole, or the 64 digits of git's sha256 object format — a freeze the repository can resolve, weaker than a SWHID only in that it names no archive. git has these two object formats and no third. The name does not say which one the repository uses, so 40 digits may be a whole sha1 name or an abbreviated sha256 one, and only the repository settles it"
   },
   "content-hash": {
    "pattern": "^(sha256|blake3):[0-9a-f]{64}$",
@@ -2638,6 +2638,97 @@
      "fragment": null,
      "type": "url",
      "locator": "acme.example/doctor@v1.0"
+    }
+   },
+   {
+    "name": "a commit named in git's sha256 object format, 64 digits",
+    "input": "ref:folder:x;state=git:8f3b0c2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9",
+    "expect": {
+     "status": "ok",
+     "version": 1,
+     "qualifiers": [
+      [
+       "state",
+       "git:8f3b0c2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9"
+      ]
+     ],
+     "fragment": null,
+     "type": "folder",
+     "locator": "x"
+    }
+   },
+   {
+    "name": "a commit named in git's sha1 object format, 40 digits",
+    "input": "ref:folder:x;state=git:8f3b0c2d4e5f60718293a4b5c6d7e8f90a1b2c3d",
+    "expect": {
+     "status": "ok",
+     "version": 1,
+     "qualifiers": [
+      [
+       "state",
+       "git:8f3b0c2d4e5f60718293a4b5c6d7e8f90a1b2c3d"
+      ]
+     ],
+     "fragment": null,
+     "type": "folder",
+     "locator": "x"
+    }
+   },
+   {
+    "name": "a commit abbreviated to git's default of 7 digits",
+    "input": "ref:folder:x;state=git:8f3b0c2",
+    "expect": {
+     "status": "ok",
+     "version": 1,
+     "qualifiers": [
+      [
+       "state",
+       "git:8f3b0c2"
+      ]
+     ],
+     "fragment": null,
+     "type": "folder",
+     "locator": "x"
+    }
+   },
+   {
+    "name": "a commit of 6 digits is shorter than the form admits",
+    "input": "ref:folder:x;state=git:8f3b0c",
+    "expect": {
+     "status": "malformed",
+     "part": "state"
+    }
+   },
+   {
+    "name": "a commit of 41 digits is longer than sha1 and is not a whole sha256 name",
+    "input": "ref:folder:x;state=git:8f3b0c2d4e5f60718293a4b5c6d7e8f90a1b2c3d4",
+    "expect": {
+     "status": "malformed",
+     "part": "state"
+    }
+   },
+   {
+    "name": "a commit of 63 digits is a sha256 name with a digit lost",
+    "input": "ref:folder:x;state=git:8f3b0c2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f",
+    "expect": {
+     "status": "malformed",
+     "part": "state"
+    }
+   },
+   {
+    "name": "a commit of 65 digits is longer than any git object name",
+    "input": "ref:folder:x;state=git:8f3b0c2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+    "expect": {
+     "status": "malformed",
+     "part": "state"
+    }
+   },
+   {
+    "name": "a commit of 64 digits holding an uppercase letter",
+    "input": "ref:folder:x;state=git:8f3b0c2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8fF",
+    "expect": {
+     "status": "malformed",
+     "part": "state"
     }
    },
    {
@@ -7046,6 +7137,17 @@
     "name": "an identifier with a locator the Package URL rule refuses compares with nothing, itself included",
     "a": "ref:pkg:npm/x@1?a=1&a=2",
     "b": "ref:pkg:npm/x@1?a=1&a=2",
+    "expect": {
+     "samePackage": false,
+     "covers": false,
+     "coversReversed": false,
+     "sameIdentifier": false
+    }
+   },
+   {
+    "name": "an abbreviated commit is not the whole one, since only the repository can expand it",
+    "a": "ref:pkg:npm/x;state=git:8f3b0c2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9",
+    "b": "ref:pkg:npm/x;state=git:8f3b0c2",
     "expect": {
      "samePackage": false,
      "covers": false,
