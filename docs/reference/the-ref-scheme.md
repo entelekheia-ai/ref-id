@@ -575,6 +575,9 @@ colon, and the same length. Everything else that is not equal is `unknown` — a
 abbreviation, `sha256:` beside `blake3:`, a SWHID beside a `git:` name — and so is any pair holding
 `state=none`, two of them included, because `none` records that nobody captured the state.
 
+`different` compares the states, not the bytes of one file: two commits differ although a file inside them did
+not change. Only a content hash and `swh:1:cnt:` name the bytes themselves.
+
 The identity axis is `comparison.verdict.rule` in five steps:
 
 1. A differing type, version, locator stem, locator version or fragment path makes identity `distinct`.

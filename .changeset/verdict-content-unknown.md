@@ -10,4 +10,4 @@
 - two notations or two hash functions: `swh:` beside `git:`, `sha256:` beside `blake3:`, a SWHID of one kind beside one of another;
 - `state=none` on either side, or on both: it records that nobody captured the state.
 
-The identity axis, `relate`, `covers`, `samePackage` and `sameIdentifier` do not change. A consumer that treats `"different"` as *the content changed* gets fewer false changes; one that branches on `"same"` for `state=none` stops matching. The specification holds the rule in `comparison.verdict`, with the new `verdict.uncaptured` list on `state`.
+The identity axis, `relate`, `covers`, `samePackage` and `sameIdentifier` do not change. A consumer that branches on `"same"` for `state=none` stops matching. The specification holds the rule in `comparison.verdict`, with the new `verdict.uncaptured` list on `state`.
