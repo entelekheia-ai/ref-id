@@ -483,7 +483,7 @@
   },
   "git": {
    "pattern": "^git:(?:[0-9a-f]{7,40}|[0-9a-f]{64})$",
-   "reference": "a commit object name: 7 to 40 digits, abbreviated or whole, or the 64 digits of git's sha256 object format — a freeze the repository can resolve, weaker than a SWHID only in that it names no archive. git has these two object formats and no third. The name does not say which one the repository uses, so 40 digits may be a whole sha1 name or an abbreviated sha256 one, and only the repository settles it"
+   "reference": "a commit object name: 7 to 40 digits, abbreviated or whole, or the 64 digits of git's sha256 object format — a freeze the repository can resolve, weaker than a SWHID only in that it names no archive. A name of 40 digits or fewer does not say which format the repository uses, so 40 digits may be a whole sha1 name or an abbreviated sha256 one, and only the repository settles it"
   },
   "content-hash": {
    "pattern": "^(sha256|blake3):[0-9a-f]{64}$",
@@ -2726,6 +2726,14 @@
    {
     "name": "a commit of 64 digits holding an uppercase letter",
     "input": "ref:folder:x;state=git:8f3b0c2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8fF",
+    "expect": {
+     "status": "malformed",
+     "part": "state"
+    }
+   },
+   {
+    "name": "a commit form with text before git: is not the form",
+    "input": "ref:folder:x;state=xgit:8f3b0c2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9",
     "expect": {
      "status": "malformed",
      "part": "state"

@@ -8,4 +8,4 @@ no opinions. Mirror the code; when they diverge, the code wins.
   the expression, the version slot, parse statuses, encodings, qualifiers, comparison and `relate`, the
   digest, and the eight conformance-vector classes. Explains `spec/ref-id.json`, which is the authority.
 - [`implementation-differences.md`](implementation-differences.md) — what is known to differ between
-  the four implementations, and between releases on both sides of `specVersion` 1.8.0.
+  the four implementations, and between releases that carry different versions of the specification.
