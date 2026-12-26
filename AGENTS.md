@@ -76,8 +76,8 @@ is expected and is checked against the same vectors, never against this code.
   five speak one line protocol (`packages/ref-id/parse-lines.ts`, with `--browser` selecting the browser
   entry, `cargo run --example parse_lines`,
   `swift run ref-id-conformance --parse`, `python/tools/parse_lines.py`, each with a `--pairs` mode), and all are run the same way for a reason: calling the
-  reference in-process would judge it by a path the ports never take. It runs in CI on the macOS runner,
-  the only job where they can all run. A field no vector constrains can otherwise be decided three
+  reference in-process would judge it by a path the ports never take. It runs in CI on Linux, in the only
+  job where they all run. A field no vector constrains can otherwise be decided three
   ways with every suite green, which is what happened to Package URL canonicalisation.
 - **The public surface is declared in the specification, and each implementation is held to it.**
   `spec/ref-id.json`'s `openRPC` key is one OpenRPC document: every operation (`x-vectors` names its

@@ -1,0 +1,28 @@
+# The Swift port on Apple's Foundation and Regex, which are not the ones Linux ships. `gates.yml` holds the
+# same vectors on Linux, so this runs only when the port changes; a
+# specification change reaches it through the copy under Sources/.
+name: swift-macos
+on:
+  pull_request:
+    paths:
+      - 'Sources/**'
+      - 'Package.swift'
+      - '.github/workflows/swift-macos.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'Sources/**'
+      - 'Package.swift'
+      - '.github/workflows/swift-macos.yml'
+permissions:
+  contents: read
+concurrency:
+  group: swift-macos-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  conformance:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift run ref-id-conformance
