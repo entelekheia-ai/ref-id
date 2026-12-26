@@ -15,6 +15,15 @@ so Swift reads the identifier with that character in it.
 
 ## Across releases
 
+**A 64-digit commit** — `state=git:` with the name a SHA-256 repository uses — is `ok` since `specVersion` 1.9.0.
+A release that carries an earlier specification reads it as `malformed` at `state`, in every language. Upgrade
+the reader; the identifier is right.
+
+**The content axis of `verdict`** answers `unknown` for more pairs since `specVersion` 1.9.0. An earlier release
+answers `different` for a commit beside its abbreviation, for two notations or two hash functions, and for
+`state=none` beside a captured state, and `same` for two `state=none`. No identifier is refused, so two stores
+on different releases disagree without a warning. Recompute a stored verdict after upgrading.
+
 The rule for Package URLs has been in the specification since `specVersion` 1.8.0. A release that carries an
 earlier specification asks a library instead, and that answer depends on the language. When releases on both
 sides of 1.8.0 exchange identifiers:

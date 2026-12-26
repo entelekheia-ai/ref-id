@@ -299,11 +299,19 @@ interface QualifierVerdictSpec {
   axis?: "identity" | "content"
   conflict?: VerdictIdentity
   conflictWhenNeitherSideDeclares?: { keys: string[]; then: VerdictIdentity }
+  /** Content axis: the values that record a state nobody captured, and so decide nothing. */
+  uncaptured?: string[]
 }
 
 function qualifierVerdictSpec(spec: RefIdSpec, key: string): QualifierVerdictSpec | undefined {
   const qualifiers = spec.qualifiers as unknown as Record<string, { verdict?: QualifierVerdictSpec }>
   return Object.hasOwn(qualifiers, key) ? qualifiers[key]?.verdict : undefined
+}
+
+/** Whether two different content-axis values can be told apart as contents: the same text up to the last
+ * colon — one notation, one hash function — and the same length, so neither may abbreviate the other. */
+function comparableStates(a: string, b: string): boolean {
+  return a.length === b.length && a.slice(0, a.lastIndexOf(":") + 1) === b.slice(0, b.lastIndexOf(":") + 1)
 }
 
 /** `decidedBy`'s fixed order: the five dimensions in `FIXED_DIMENSIONS`'s order, then refinement keys,
@@ -341,13 +349,17 @@ export function verdict(a: string | ParseResult, b: string | ParseResult): Verdi
   // The content axis: each qualifier whose verdict.axis is "content" (spec.qualifiers.*.verdict).
   const contentEqual: string[] = []
   const contentDiffer: string[] = []
-  const contentOneSide: string[] = []
+  const contentUndecided: string[] = []
   for (const [key, relation] of Object.entries(related.qualifiers)) {
-    if (qualifierVerdictSpec(spec, key)?.axis !== "content") continue
+    const verdictSpec = qualifierVerdictSpec(spec, key)
+    if (verdictSpec?.axis !== "content") continue
     const path = `qualifiers.${key}`
-    if (relation.relation === "equal") contentEqual.push(path)
-    else if (relation.relation === "differ") contentDiffer.push(path)
-    else contentOneSide.push(path) // covers or coveredBy: declared on one side only
+    const [xValue, yValue] = [xQualifiers.get(key), yQualifiers.get(key)]
+    if (xValue === undefined || yValue === undefined) contentUndecided.push(path) // declared on one side only
+    else if (verdictSpec.uncaptured?.some((value) => value === xValue || value === yValue)) contentUndecided.push(path)
+    else if (relation.relation === "equal") contentEqual.push(path)
+    else if (comparableStates(xValue, yValue)) contentDiffer.push(path)
+    else contentUndecided.push(path)
   }
   let content: VerdictContent
   let contentDecided: string[]
@@ -359,7 +371,7 @@ export function verdict(a: string | ParseResult, b: string | ParseResult): Verdi
     contentDecided = contentEqual
   } else {
     content = "unknown"
-    contentDecided = contentOneSide
+    contentDecided = contentUndecided
   }
 
   // The identity axis. Step one: the five fixed dimensions that relate as "differ".

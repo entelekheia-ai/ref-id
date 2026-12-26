@@ -480,6 +480,20 @@ fn qualifier_verdict_conflict<'a>(spec: &'a Spec, key: &str) -> Option<&'a str> 
     spec.value(&["qualifiers", key, "verdict", "conflict"]).and_then(Value::as_str)
 }
 
+/// Whether a value is in a content-axis qualifier's `verdict.uncaptured`: it records a state nobody captured,
+/// and so decides nothing.
+fn is_uncaptured(spec: &Spec, key: &str, value: &str) -> bool {
+    spec.value(&["qualifiers", key, "verdict", "uncaptured"])
+        .and_then(Value::as_array)
+        .is_some_and(|values| values.iter().any(|v| v.as_str() == Some(value)))
+}
+
+/// Whether two different content-axis values can be told apart as contents: the same text up to the last
+/// colon — one notation, one hash function — and the same length, so neither may abbreviate the other.
+fn comparable_states(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.rsplit_once(':').map(|(kind, _)| kind) == b.rsplit_once(':').map(|(kind, _)| kind)
+}
+
 /// A qualifier's `verdict.conflictWhenNeitherSideDeclares` (`keys`, `then`), when declared.
 fn qualifier_verdict_fallback(spec: &Spec, key: &str) -> Option<(Vec<String>, String)> {
     let node = spec.value(&["qualifiers", key, "verdict", "conflictWhenNeitherSideDeclares"])?;
@@ -593,16 +607,24 @@ pub fn verdict<A: IdentifierArg + ?Sized, B: IdentifierArg + ?Sized>(a: &A, b: &
     // The content axis: each qualifier whose verdict.axis is "content" (spec.qualifiers.*.verdict).
     let mut content_equal: Vec<String> = Vec::new();
     let mut content_differ: Vec<String> = Vec::new();
-    let mut content_one_side: Vec<String> = Vec::new();
+    let mut content_undecided: Vec<String> = Vec::new();
+    let (x_values, y_values) = (first_values(&x.qualifiers), first_values(&y.qualifiers));
     for (key, relation) in &related.qualifiers {
         if qualifier_verdict_axis(spec, key) != Some("content") {
             continue;
         }
         let path = format!("qualifiers.{key}");
-        match relation.relation {
-            Relation::Equal => content_equal.push(path),
-            Relation::Differ => content_differ.push(path),
-            _ => content_one_side.push(path), // covers or coveredBy: declared on one side only
+        match (x_values.get(key.as_str()), y_values.get(key.as_str())) {
+            (Some(x_value), Some(y_value)) if !is_uncaptured(spec, key, x_value) && !is_uncaptured(spec, key, y_value) => {
+                if relation.relation == Relation::Equal {
+                    content_equal.push(path);
+                } else if comparable_states(x_value, y_value) {
+                    content_differ.push(path);
+                } else {
+                    content_undecided.push(path);
+                }
+            }
+            _ => content_undecided.push(path), // declared on one side only, or a state nobody captured
         }
     }
     let (content, content_decided) = if !content_differ.is_empty() {
@@ -610,7 +632,7 @@ pub fn verdict<A: IdentifierArg + ?Sized, B: IdentifierArg + ?Sized>(a: &A, b: &
     } else if !content_equal.is_empty() {
         (VerdictContent::Same, content_equal)
     } else {
-        (VerdictContent::Unknown, content_one_side)
+        (VerdictContent::Unknown, content_undecided)
     };
 
     // The identity axis. Step one: the five fixed dimensions that relate as "differ".

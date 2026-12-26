@@ -301,6 +301,18 @@ def _qualifier_verdict_conflict(spec: Spec, key: str) -> str | None:
     return value if isinstance(value, str) else None
 
 
+def _qualifier_verdict_uncaptured(spec: Spec, key: str) -> list[str]:
+    """A content-axis qualifier's `verdict.uncaptured`: the values that record a state nobody captured."""
+    values = spec.value("qualifiers", key, "verdict", "uncaptured")
+    return [value for value in values if isinstance(value, str)] if isinstance(values, list) else []
+
+
+def _comparable_states(a: str, b: str) -> bool:
+    """Whether two different content-axis values can be told apart as contents: the same text up to the last
+    colon — one notation, one hash function — and the same length, so neither may abbreviate the other."""
+    return len(a) == len(b) and a.rpartition(":")[0] == b.rpartition(":")[0]
+
+
 def _qualifier_verdict_fallback(spec: Spec, key: str) -> tuple[list[str], str] | None:
     """A qualifier's `verdict.conflictWhenNeitherSideDeclares` (`keys`, `then`), when declared."""
     node = spec.value("qualifiers", key, "verdict", "conflictWhenNeitherSideDeclares")
@@ -364,17 +376,22 @@ def verdict(a: IdentifierOrParsed, b: IdentifierOrParsed, /) -> VerdictResult | 
     # The content axis: each qualifier whose verdict.axis is "content" (spec.qualifiers.*.verdict).
     content_equal: list[str] = []
     content_differ: list[str] = []
-    content_one_side: list[str] = []
+    content_undecided: list[str] = []
+    x_values, y_values = dict(x.qualifiers), dict(y.qualifiers)
     for key, qualifier in related.qualifiers:
         if _qualifier_verdict_axis(spec, key) != "content":
             continue
         path = f"qualifiers.{key}"
-        if qualifier.relation == "equal":
+        x_value, y_value = x_values.get(key), y_values.get(key)
+        # Declared on one side only, or a state nobody captured.
+        if x_value is None or y_value is None or any(v in (x_value, y_value) for v in _qualifier_verdict_uncaptured(spec, key)):
+            content_undecided.append(path)
+        elif qualifier.relation == "equal":
             content_equal.append(path)
-        elif qualifier.relation == "differ":
+        elif _comparable_states(x_value, y_value):
             content_differ.append(path)
-        else:  # covers or coveredBy: declared on one side only
-            content_one_side.append(path)
+        else:
+            content_undecided.append(path)
 
     content: VerdictContent
     content_decided: list[str]
@@ -383,7 +400,7 @@ def verdict(a: IdentifierOrParsed, b: IdentifierOrParsed, /) -> VerdictResult | 
     elif content_equal:
         content, content_decided = "same", content_equal
     else:
-        content, content_decided = "unknown", content_one_side
+        content, content_decided = "unknown", content_undecided
 
     # The identity axis. Step one: the five fixed dimensions that relate as "differ".
     distinct: list[str] = [dimension for dimension in _FIXED_DIMENSIONS if _fixed_relation(related, dimension) == "differ"]

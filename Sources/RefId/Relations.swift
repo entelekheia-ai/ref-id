@@ -427,6 +427,8 @@ private struct QualifierVerdictSpec {
     let conflict: VerdictIdentity?
     let conflictWhenNeitherSideDeclaresKeys: [String]?
     let conflictWhenNeitherSideDeclaresThen: VerdictIdentity?
+    /// Content axis: the values that record a state nobody captured, and so decide nothing.
+    let uncaptured: [String]
 }
 
 private func qualifierVerdictSpec(_ spec: Spec, _ key: String) -> QualifierVerdictSpec? {
@@ -448,8 +450,16 @@ private func qualifierVerdictSpec(_ spec: Spec, _ key: String) -> QualifierVerdi
         axis: axis,
         conflict: conflict,
         conflictWhenNeitherSideDeclaresKeys: fallbackKeys,
-        conflictWhenNeitherSideDeclaresThen: fallbackThen
+        conflictWhenNeitherSideDeclaresThen: fallbackThen,
+        uncaptured: verdict["uncaptured"] as? [String] ?? []
     )
+}
+
+/// Whether two different content-axis values can be told apart as contents: the same text up to the last
+/// colon — one notation, one hash function — and the same length, so neither may abbreviate the other.
+private func comparableStates(_ a: String, _ b: String) -> Bool {
+    func kind(_ value: String) -> Substring? { value.lastIndex(of: ":").map { value[..<$0] } }
+    return a.utf8.count == b.utf8.count && kind(a) == kind(b)
 }
 
 /// `decidedBy`'s fixed order: the five dimensions in `fixedDimensions`'s order, then refinement keys,
@@ -492,14 +502,23 @@ private func verdictCore(_ spec: Spec, _ x: ParseResult?, _ y: ParseResult?) -> 
     // The content axis: each qualifier whose verdict.axis is "content" (spec.qualifiers.*.verdict).
     var contentEqual: [String] = []
     var contentDiffer: [String] = []
-    var contentOneSide: [String] = []
+    var contentUndecided: [String] = []
     for (key, relation) in related.qualifiers {
-        guard qualifierVerdictSpec(spec, key)?.axis == "content" else { continue }
+        guard let verdictSpec = qualifierVerdictSpec(spec, key), verdictSpec.axis == "content" else { continue }
         let path = "qualifiers.\(key)"
-        switch relation.relation {
-        case .equal: contentEqual.append(path)
-        case .differ: contentDiffer.append(path)
-        default: contentOneSide.append(path) // covers or coveredBy: declared on one side only
+        guard let xValue = x.qualifiers.first(where: { $0.key == key })?.value,
+              let yValue = y.qualifiers.first(where: { $0.key == key })?.value, // declared on one side only
+              !verdictSpec.uncaptured.contains(xValue), !verdictSpec.uncaptured.contains(yValue)
+        else {
+            contentUndecided.append(path)
+            continue
+        }
+        if relation.relation == .equal {
+            contentEqual.append(path)
+        } else if comparableStates(xValue, yValue) {
+            contentDiffer.append(path)
+        } else {
+            contentUndecided.append(path)
         }
     }
     let content: VerdictContent
@@ -512,7 +531,7 @@ private func verdictCore(_ spec: Spec, _ x: ParseResult?, _ y: ParseResult?) -> 
         contentDecided = contentEqual
     } else {
         content = .unknown
-        contentDecided = contentOneSide
+        contentDecided = contentUndecided
     }
 
     // The identity axis. Step one: the five fixed dimensions that relate as "differ".
